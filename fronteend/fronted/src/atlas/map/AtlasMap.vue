@@ -65,18 +65,15 @@ const shades = GRID_COLORS.map(c => new Style({fill: fill(c + '80'), stroke: str
 
 function updatePins() {
   if (!map) return
-  const {clusters, selected, selectedClosed} = makePins(props.shelters, props.selectedId, props.closedIds)
+  if (props.mode === '3d') return refresh3D()
+  const {clusters, highlights} = makePins(props.shelters, props.selectedId, props.closedIds)
   pins.getSource()?.setSource(null)
   pins.setSource(clusters)
   selection.getSource().clear()
-  if (selected) {
-    const pin = pointFeature(selected)
-    pin.setProperties({points: [selected], selected: true, closed: selectedClosed})
-    selection.getSource().addFeature(pin)
-  }
-  refresh3D()
+  selection.getSource().addFeatures(highlights)
 }
 function updateGrid() {
+  if (props.mode === '3d') return refresh3D()
   grid.getSource().clear(true)
   if (props.showGrid) {
     grid.getSource().addFeatures(props.cells.flatMap(cell => {
@@ -100,6 +97,7 @@ function updateUser() {
   refresh3D()
 }
 function choose(points) {
+  if (!points.length) return emit('select', null)
   if (points.length === 1) return emit('select', points[0].id)
   const f = fitView(points, planar.value, Math.min(19, last.zoom + 3))
   if (last.zoom > 18 || points.every(p => p.lon === points[0].lon && p.lat === points[0].lat)) emit('stack', points)
@@ -129,6 +127,8 @@ async function switchMode() {
     scene?.destroy()
     scene = null
     map?.updateSize()
+    updatePins()
+    updateGrid()
     go(last, false)
     return
   }

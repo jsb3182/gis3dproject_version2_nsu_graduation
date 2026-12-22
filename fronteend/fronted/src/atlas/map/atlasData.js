@@ -31,11 +31,21 @@ export function pointFeature(point) {
   return new Feature({ geometry: new Point(fromLonLat([point.lon, point.lat])), point })
 }
 
-// Keep the selected pin out of the cluster count so it can be picked at every zoom.
-export function makePins(shelters, selectedId, closedIds) {
-  const selected = shelters.find(item => item.id === selectedId && validPoint(item))
-  const features = shelters.filter(item => item !== selected && validPoint(item)).map(pointFeature)
+// 폐쇄 시설과 후보지는 일반 시설에 묻히지 않도록 두 지도에서 똑같이 분리한다.
+export function splitPins(shelters, selectedId, closedIds) {
+  const regular = [], special = []
   const closed = new Set(closedIds)
+  for (const item of shelters) {
+    if (!validPoint(item)) continue
+    if (item.id === selectedId || closed.has(item.id) || item.virtual) special.push(item)
+    else regular.push(item)
+  }
+  return {regular, special, closed}
+}
+
+export function makePins(shelters, selectedId, closedIds) {
+  const {regular, special, closed} = splitPins(shelters, selectedId, closedIds)
+  const features = regular.map(pointFeature)
   const clusters = new Cluster({
     source: new VectorSource({ features, wrapX: false }),
     distance: 32,
@@ -43,10 +53,15 @@ export function makePins(shelters, selectedId, closedIds) {
     wrapX: false,
     createCluster(geometry, members) {
       const points = members.map(member => member.get('point'))
-      return new Feature({ geometry, points, closed: points.every(p => closed.has(p.id)) })
+      return new Feature({ geometry, points })
     }
   })
-  return { clusters, selected, selectedClosed: closed.has(selectedId) }
+  const highlights = special.map(item => {
+    const pin = pointFeature(item)
+    pin.setProperties({points: [item], selected: item.id === selectedId, closed: closed.has(item.id)})
+    return pin
+  })
+  return { clusters, highlights }
 }
 
 export const GRID_COLORS = ['#259d91', '#f4c550', '#ef8843', '#d84053']

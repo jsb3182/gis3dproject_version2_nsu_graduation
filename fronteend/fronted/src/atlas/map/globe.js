@@ -1,4 +1,4 @@
-import { TILE_URL, WORLD_RESOLUTION, GRID_COLORS, cellBounds, clampZoom } from './atlasData.js'
+import { TILE_URL, WORLD_RESOLUTION, GRID_COLORS, cellBounds, clampZoom, splitPins } from './atlasData.js'
 
 export async function createGlobe(element, onView, onSelect, onCell) {
   const base = import.meta.env.BASE_URL + 'cesium/'
@@ -31,7 +31,48 @@ export async function createGlobe(element, onView, onSelect, onCell) {
   const rangeFactor = lat => WORLD_RESOLUTION * Math.cos(lat * Math.PI / 180) *
     Math.max(1, element.clientHeight) / (2 * Math.tan(camera.frustum.fovy / 2))
   let input, lastView
-  const items = new Map()
+  // 격자는 시각별로 갱신하고, 대피소는 카메라와 시설 조건이 바뀔 때만 다시 묶는다.
+  const points = scene.primitives.add(new C.PointPrimitiveCollection())
+  const labels = scene.primitives.add(new C.LabelCollection())
+  const poles = scene.primitives.add(new C.PolylineCollection())
+  const rectangles = []
+  const pickedCells = new Map()
+  let previousGrid, previousPins = [], pending
+  function draw(props) {
+    input = props
+    if (pending == null) pending = requestAnimationFrame(render)
+  }
+  function updateCells(cells) {
+    if (cells === previousGrid) return
+    previousGrid = cells
+    pickedCells.clear()
+    entities.suspendEvents()
+    try {
+      let index = 0
+      for (const cell of cells || []) {
+        const b = cellBounds(cell)
+        if (!b) continue
+        const key = b.extent.join(',')
+        let entry = rectangles[index]
+        if (!entry || entry.key !== key) {
+          if (entry) entities.remove(entry.entity)
+          const entity = entities.add({rectangle: {
+            coordinates: C.Rectangle.fromDegrees(...b.extent), height: 0,
+            material: color(GRID_COLORS[b.level]).withAlpha(0.5)
+          }})
+          rectangles[index] = entry = {entity, key, level: b.level}
+        } else if (entry.level !== b.level) {
+          entry.entity.rectangle.material = color(GRID_COLORS[b.level]).withAlpha(0.5)
+          entry.level = b.level
+        }
+        pickedCells.set(entry.entity.id, cell)
+        index++
+      }
+      while (rectangles.length > index) entities.remove(rectangles.pop().entity)
+    } finally {
+      entities.resumeEvents()
+    }
+  }
   function go(pos) {
     lastView = pos
     camera.lookAt(point(pos.lon, pos.lat), new C.HeadingPitchRange(0, -Math.PI * 0.28,
@@ -40,62 +81,47 @@ export async function createGlobe(element, onView, onSelect, onCell) {
     if (input) draw(input)
     onView(pos)
   }
-  function draw(props) {
-    input = props
-    if (!lastView) return
+  function render() {
+    pending = null
+    if (!lastView || !input) return
+    const {showGrid, cells, shelters, selectedId, closedIds, showShelters, userLocation} = input
+    updateCells(showGrid ? cells : null)
+    scene.requestRender()
+    const signature = [lastView, shelters, selectedId, closedIds, showShelters, userLocation]
+    if (signature.every((part, index) => part === previousPins[index])) return
+    previousPins = signature
+    points.removeAll()
+    labels.removeAll()
+    poles.removeAll()
     const step = 360 * 42 / (256 * 2 ** lastView.zoom)
     const latStep = step * Math.cos(lastView.lat * Math.PI / 180)
-    // 화면 전환 직후에는 이전 프레임의 투영 행렬이 남는다. 중심과 축척으로 가시 후보를 정한다.
     const radius = Math.hypot(element.clientWidth, element.clientHeight) * step / 24
     const inBounds = p => Math.abs(p.lon - lastView.lon) <= radius && Math.abs(p.lat - lastView.lat) <= radius
-    entities.suspendEvents()
-    try {
-      entities.removeAll()
-      items.clear()
-      if (props.showGrid) for (const cell of props.cells) {
-        const b = cellBounds(cell)
-        if (!b || !inBounds(cell)) continue
-        const entity = entities.add({rectangle: {
-          coordinates: C.Rectangle.fromDegrees(...b.extent), height: 0,
-          material: color(GRID_COLORS[b.level]).withAlpha(0.5)
-        }})
-        items.set(entity.id, {cell})
-      }
-      const bins = new Map(), closed = new Set(props.closedIds)
-      if (props.showShelters) for (const s of props.shelters) {
-        if (!inBounds(s)) continue
-        const key = s.id === props.selectedId || s.virtual ? s.id :
-          Math.round(s.lon / step) + ':' + Math.round(s.lat / latStep)
-        if (!bins.has(key)) bins.set(key, [])
-        bins.get(key).push(s)
-      }
-      for (const group of bins.values()) {
-        const s = group[0], selected = s.id === props.selectedId
-        const multi = group.length > 1
-        const c = color(s.virtual ? '#ae5700' : closed.has(s.id) ? '#6b7280' : selected ? '#09234a' : '#1855d8')
-        const height = multi || !s.capacity ? 0 : Math.min(320, Math.sqrt(s.capacity) * 2.5)
-        const entity = entities.add({
-          position: point(s.lon, s.lat, height || 1),
-          point: multi ? undefined : {pixelSize: selected ? 22 : 14, color: c, outlineColor: C.Color.WHITE,
-            outlineWidth: 2.5, disableDepthTestDistance: Number.POSITIVE_INFINITY},
-          label: multi || selected ? {text: multi ? String(group.length) : s.name,
-            font: 'bold 14px sans-serif', showBackground: true, backgroundColor: c,
-            backgroundPadding: new C.Cartesian2(8, 6), horizontalOrigin: C.HorizontalOrigin.CENTER,
-            pixelOffset: new C.Cartesian2(0, multi ? 0 : -30),
-            disableDepthTestDistance: Number.POSITIVE_INFINITY} : undefined,
-          polyline: height ? {positions: [point(s.lon, s.lat), point(s.lon, s.lat, height)],
-            arcType: C.ArcType.NONE, width: selected ? 10 : 6, material: c.withAlpha(0.82)} : undefined
-        })
-        items.set(entity.id, {group})
-      }
-      if (props.userLocation) entities.add({
-        position: point(props.userLocation.lon, props.userLocation.lat, 1),
-        point: {pixelSize: 19, color: color('#00a7aa'), outlineColor: C.Color.WHITE, outlineWidth: 3}
-      })
-    } finally {
-      entities.resumeEvents()
-      scene.requestRender()
+    const {regular, special, closed} = splitPins(showShelters ? shelters.filter(inBounds) : [], selectedId, closedIds)
+    const bins = new Map()
+    for (const s of regular) {
+      const key = Math.round(s.lon / step) + ':' + Math.round(s.lat / latStep)
+      if (!bins.has(key)) bins.set(key, [])
+      bins.get(key).push(s)
     }
+    for (const group of [...bins.values(), ...special.map(s => [s])]) {
+      const s = group[0], selected = s.id === selectedId
+      const multi = group.length > 1
+      const c = color(s.virtual ? '#ae5700' : closed.has(s.id) ? '#6b7280' : selected ? '#09234a' : '#1855d8')
+      const height = multi || !s.capacity ? 0 : Math.min(320, Math.sqrt(s.capacity) * 2.5)
+      const id = {group}
+      const top = {id, position: point(s.lon, s.lat, height || 1), disableDepthTestDistance: Infinity}
+      if (!multi) points.add({...top, pixelSize: selected ? 22 : 14,
+        color: c, outlineColor: C.Color.WHITE, outlineWidth: 2.5})
+      if (multi || selected) labels.add({...top, text: multi ? String(group.length) : s.name,
+        font: 'bold 14px sans-serif', showBackground: true, backgroundColor: c,
+        backgroundPadding: new C.Cartesian2(8, 6), horizontalOrigin: C.HorizontalOrigin.CENTER,
+        pixelOffset: new C.Cartesian2(0, multi ? 0 : -30)})
+      if (height) poles.add({id, positions: [point(s.lon, s.lat), top.position], width: selected ? 10 : 6,
+        material: C.Material.fromType('Color', {color: c.withAlpha(0.82)})})
+    }
+    if (userLocation) points.add({position: point(userLocation.lon, userLocation.lat, 1),
+      pixelSize: 19, color: color('#00a7aa'), outlineColor: C.Color.WHITE, outlineWidth: 3})
   }
 
   camera.moveEnd.addEventListener(() => {
@@ -109,9 +135,10 @@ export async function createGlobe(element, onView, onSelect, onCell) {
     if (input) draw(input)
   })
   viewer.screenSpaceEventHandler.setInputAction(e => {
-    const target = items.get(scene.pick(e.position)?.id?.id)
+    const target = scene.pick(e.position)?.id
     if (target?.group) onSelect(target.group)
-    else if (target?.cell) onCell(target.cell)
+    else if (pickedCells.has(target?.id)) onCell(pickedCells.get(target.id))
+    else onSelect([])
   }, C.ScreenSpaceEventType.LEFT_CLICK)
-  return {go, draw, destroy: () => viewer.destroy()}
+  return {go, draw, destroy() { cancelAnimationFrame(pending); viewer.destroy() }}
 }
