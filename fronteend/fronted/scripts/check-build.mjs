@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { describeTiles } from './wmts.mjs'
 
 const base = process.env.PAGES_BASE || '/'
 const html = readFileSync('dist/index.html', 'utf8')
@@ -17,12 +18,15 @@ const simulation = readFileSync('dist/data/simulation.json', 'utf8').replaceAll(
 assert.equal(createHash('sha256').update(simulation).digest('hex'), net.source, '모의실험 자료와 GeoServer 타일의 버전이 다릅니다.')
 const png = Buffer.from('89504e470d0a1a0a', 'hex')
 const [west,south,east,north] = net.extent
+const matrices = []
 let checked = 0
 for (let z = net.minZoom; z <= net.maxZoom; z++) {
   const x = lon => Math.floor((lon + 180) / 360 * 2 ** z)
   const y = lat => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z)
-  for (let col = x(west); col <= x(east); col++) {
-    for (let row = y(north); row <= y(south); row++) {
+  const minCol = x(west), maxCol = x(east), minRow = y(north), maxRow = y(south)
+  matrices.push({z,minCol,maxCol,minRow,maxRow})
+  for (let col = minCol; col <= maxCol; col++) {
+    for (let row = minRow; row <= maxRow; row++) {
       const path = join('dist/data/network', String(z), String(col), row + '.png')
       const tile = readFileSync(path)
       assert.ok(tile.subarray(0,8).equals(png) && tile.readUInt32BE(16) === 256 && tile.readUInt32BE(20) === 256, path)
@@ -31,6 +35,7 @@ for (let z = net.minZoom; z <= net.maxZoom; z++) {
   }
 }
 assert.equal(checked, net.count)
+writeFileSync('dist/data/WMTSCapabilities.xml', describeTiles(net.extent, matrices, base, process.env))
 console.log('GeoServer 타일 검증 완료', checked, '개')
 let total = 0
 for (const path of readdirSync('dist', {recursive: true})) {

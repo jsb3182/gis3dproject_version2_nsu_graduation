@@ -71,6 +71,8 @@ jobs:
         run: |
           node scripts/check-community.mjs
           npm run build
+          gdalinfo -nomd dist/data/WMTSCapabilities.xml > "$RUNNER_TEMP/wmts-info.txt"
+          grep -q 'Driver: WMTS/' "$RUNNER_TEMP/wmts-info.txt"
         env:
           PAGES_BASE: /${{ github.event.repository.name }}/
           VITE_ATLAS_SUPABASE_URL: ${{ vars.ATLAS_SUPABASE_URL }}
