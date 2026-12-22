@@ -5,7 +5,7 @@ import java.time.LocalDateTime; //날짜 가져오기
 //내가만든 데이터베이스 테이블과 연결되는 클레스
 //이 클레스는 db 테이블과 맵핑되는 엔티티이다
 @Entity
-@Table(name = "tb_member", schema = "public") //테이블 이름 스키마어디에 있는지 public
+@Table(name = "tb_member")
 public class Member {
     @Id //기본키
     @GeneratedValue(strategy = GenerationType.IDENTITY) //pk 설정 identity는 db가 자동으로 증가처리함

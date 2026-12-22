@@ -21,8 +21,10 @@ public class MemberController {
      */
     @PostMapping("/signup")
     public ResponseEntity<?> signup(@RequestBody MemberRequest params) {
-        if (params.getLoginId() == null || params.getLoginId().isBlank() ||
-                params.getPassword() == null || params.getPassword().length() < 10 ||
+        if (params.getLoginId() == null || !params.getLoginId().matches("[a-zA-Z0-9_.-]{4,20}") ||
+                params.getName() == null || params.getName().isBlank() || params.getName().length() > 20 ||
+                params.getBirthday() == null || params.getBirthday().isAfter(java.time.LocalDate.now()) ||
+                params.getPassword() == null || params.getPassword().isBlank() || params.getPassword().length() < 10 ||
                 params.getPassword().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72 ||
                 !("M".equals(params.getGender()) || "F".equals(params.getGender()))) {
             return ResponseEntity.badRequest().body("가입 정보를 확인해주세요.");
@@ -33,6 +35,13 @@ public class MemberController {
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             return ResponseEntity.badRequest().body("가입 정보를 확인해주세요.");
         }
+    }
+
+    public record SessionInfo(Long id, String loginId) {}
+
+    @GetMapping("/session")
+    public SessionInfo session(@org.springframework.security.core.annotation.AuthenticationPrincipal MemberDetails user) {
+        return user == null ? new SessionInfo(null, null) : new SessionInfo(user.getId(), user.getUsername());
     }
 
     @GetMapping("/csrf")

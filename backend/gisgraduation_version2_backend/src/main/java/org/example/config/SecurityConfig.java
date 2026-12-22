@@ -36,7 +36,7 @@ public class SecurityConfig {
         return http.cors(c -> c.configurationSource(source))
                 .authorizeHttpRequests(auth -> auth
                     .requestMatchers(HttpMethod.GET, "/api/shelters/near", "/api/disaster",
-                            "/api/members/csrf", "/api/posts", "/api/posts/*").permitAll()
+                            "/api/members/session", "/api/members/csrf", "/api/posts", "/api/posts/*").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/members/signup").permitAll()
                     .requestMatchers("/error").permitAll()
                     .anyRequest().authenticated())

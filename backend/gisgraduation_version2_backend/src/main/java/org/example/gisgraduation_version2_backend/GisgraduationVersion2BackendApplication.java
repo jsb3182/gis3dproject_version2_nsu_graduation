@@ -32,6 +32,7 @@ public class GisgraduationVersion2BackendApplication {
         ObjectMapper mapper = new ObjectMapper();
         // API 데이터 중 LocalDate/LocalDateTime 같은 시간 데이터를 정상적으로 읽기 위해 모듈 등록
         mapper.registerModule(new JavaTimeModule());
+        mapper.disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         return mapper;
     }
 }

@@ -2,6 +2,7 @@ package com.study.domain.post;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "tb_post") //데이터 베이스 테이블 이름
 public class Post {
     @Id //기본키 설정
