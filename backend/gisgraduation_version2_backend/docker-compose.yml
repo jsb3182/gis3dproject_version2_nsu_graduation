@@ -1,41 +1,48 @@
-version: '3.8'
-
 services:
-  # 1. 데이터베이스 (PostGIS 포함)
   db:
-    image: postgis/postgis:13-3.1
-    container_name: gis-db
+    image: postgis/postgis:16-3.5
+    restart: unless-stopped
     environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres  # 본인이 쓸 비번으로 바꾸세요!
-      - POSTGRES_DB=gisgraduation_version2
+      POSTGRES_DB: ${POSTGRES_DB:-gis}
+      POSTGRES_USER: ${POSTGRES_USER:-gis_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
-      - ./postgres-data:/var/lib/postgresql/data
-
-  # 2. 지오서버
+      - atlas-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
   geoserver:
-    image: kartoza/geoserver
-    container_name: gis-geoserver
-    environment:
-      - GEOSERVER_ADMIN_PASSWORD=admin
+    image: docker.osgeo.org/geoserver:${GEOSERVER_VERSION:?Choose a supported stable release}
     ports:
-      - "8081:8080"  # 노트북에서는 8081 포트로 접속하게 설정
+      - "127.0.0.1:8080:8080"
+    environment:
+      GEOSERVER_ADMIN_PASSWORD: ${GEOSERVER_ADMIN_PASSWORD:?Set GEOSERVER_ADMIN_PASSWORD}
+      SKIP_DEMO_DATA: "true"
     volumes:
-      - ./geoserver-data:/opt/geoserver/data_dir
+      - atlas-layers:/opt/geoserver_data
     depends_on:
-      - db
-
-  # 3. 내 백엔드 (방금 만든 이미지 사용)
+      db:
+        condition: service_healthy
   backend:
-    image: gis-backend
-    container_name: gis-backend
+    build: .
     ports:
-      - "8082:8080"
+      - "127.0.0.1:8081:8081"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/gisgraduation_version2
-      - SPRING_DATASOURCE_USERNAME=postgres
-      - SPRING_DATASOURCE_PASSWORD=postgres # 위 DB 랑 비번 똑같이 하기
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-gis}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:?Set restricted DB user}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:?Set restricted DB password}
+      SAFETY_API_KEY: ${SAFETY_API_KEY:-}
+      APP_ALLOWED_ORIGINS: ${APP_ALLOWED_ORIGINS:-}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+volumes:
+  atlas-db:
+  atlas-layers:

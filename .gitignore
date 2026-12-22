@@ -1,20 +1,44 @@
 node_modules/
 dist/
-.idea/
-.env
-python/
-# Claude / AI tool local settings
-.claude/
-# Docker data directories (이 폴더들은 깃에 올리지 않습니다)
-**/geoserver-data/
-**/postgres-data/
-
-# OS generated files
-.DS_Store
-Thumbs.db
-
-# Build artifacts
 target/
 *.jar
-*.sql
+*.log
 *.minbangwi
+.DS_Store
+Thumbs.db
+.idea/
+.claude/
+.env
+.env.*
+!.env.example
+**/geoserver-data/
+**/postgres-data/
+**/private/
+*.pem
+*.p12
+*.key
+*.dump
+*.sql
+!**/src/main/resources/schema/*.sql
+!db/migrations/*.sql
+db/tb_post.csv
+문서/*.jpg
+문서/*.png
+문서/*.txt
+# 기존 연구 원본은 로컬에만 보존하고 검토한 모듈만 추적한다.
+/python/*
+!/python/webgis/
+!/python/tests/
+!/python/requirements.txt
+!/python/README.md
+*.pyc
+__pycache__/
+.venv/
+.pytest_cache/
+*.zip
+*.xlsx
+*.shp
+*.dbf
+*.gpkg
+.tmp/
+tmp/

@@ -154,7 +154,7 @@
             <div class="text-muted small d-flex align-items-center mb-3">
               <span><i class="bi bi-geo-alt me-1"></i> {{ (shelter.distance / 1000).toFixed(1) }}km</span>
               <span class="mx-2">|</span>
-              <span><i class="bi bi-clock me-1"></i> 도보 {{ Math.ceil(shelter.distance / 1000 / 4) }}분</span>
+              <span>직선거리 기준</span>
             </div>
           </div>
         </div>

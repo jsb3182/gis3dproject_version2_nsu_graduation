@@ -21,22 +21,24 @@ public class MemberController {
      */
     @PostMapping("/signup")
     public ResponseEntity<?> signup(@RequestBody MemberRequest params) {
-        // 1. 로그로 데이터 확인 (toString을 오버라이드 했으므로 제대로 찍힙니다)
-        System.out.println("프론트 데이터: " + params);
-
+        if (params.getLoginId() == null || params.getLoginId().isBlank() ||
+                params.getPassword() == null || params.getPassword().length() < 10 ||
+                params.getPassword().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72 ||
+                !("M".equals(params.getGender()) || "F".equals(params.getGender()))) {
+            return ResponseEntity.badRequest().body("가입 정보를 확인해주세요.");
+        }
         try {
-            // 2. 성별 검증 수정 (Enum이므로 null 체크만 하거나 Enum 상수로 비교)
-            if (params.getGender() == null) {
-                return ResponseEntity.badRequest().body("성별(M/F)을 선택해주세요.");
-            }
-        //회원저장 처리
             memberService.saveMember(params);
             return ResponseEntity.ok("회원가입 완료");
-        }//아래는 예외처리
-        catch (Exception e) {
-            e.printStackTrace(); // 에러 원인을 서버 콘솔에 상세히 출력
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("가입 실패: " + e.getMessage());
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            return ResponseEntity.badRequest().body("가입 정보를 확인해주세요.");
         }
+    }
+
+    @GetMapping("/csrf")
+    public org.springframework.security.web.csrf.CsrfToken csrf(
+            org.springframework.security.web.csrf.CsrfToken token) {
+        return token;
     }
 
     /**

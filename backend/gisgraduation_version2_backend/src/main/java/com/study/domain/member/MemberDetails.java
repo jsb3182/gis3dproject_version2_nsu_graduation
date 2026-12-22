@@ -17,6 +17,8 @@ public class MemberDetails implements UserDetails {
     }
 
     // 회원이 가진 권한을 반환 (일단 기본 ROLE_USER 부여)
+    public Long getId() { return member.getId(); }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"));

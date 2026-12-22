@@ -18,7 +18,7 @@ import * as Cesium from 'cesium';
 export const CESIUM_ION_TOKEN = import.meta.env.VITE_CESIUM_ION_TOKEN;
 
 /** @constant {string} VWORLD_3D_TILES_URL - 브이월드 3D 건물 타일셋 URL (수정됨) */
-export const VWORLD_3D_TILES_URL = 'https://xdworld.vworld.kr/TDServer/services/vworld_3d_facility/tileset.json';
+export const VWORLD_3D_TILES_URL = import.meta.env.VITE_VWORLD_3D_TILES_URL || ''
 
 /** @constant {object} CHEONAN_CENTER - 천안시 중심 좌표 및 카메라 높이 */
 export const CHEONAN_CENTER = {

@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import com.study.domain.member.WriterGuard;
 
 @Service
 public class GuestbookService {
@@ -19,7 +20,7 @@ public class GuestbookService {
      */
     @Transactional
     public Long saveGuestbook(GuestbookRequest params) {
-        Guestbook guestbook = new Guestbook(params.getTargetId(), params.getWriterId(), params.getContent());
+        Guestbook guestbook = new Guestbook(params.getTargetId(), WriterGuard.currentId(), params.getContent());
         return guestbookRepository.save(guestbook).getId();
     }
 
@@ -38,6 +39,7 @@ public class GuestbookService {
         Guestbook guestbook = guestbookRepository.findById(entryId)
                 .orElseThrow(() -> new IllegalArgumentException("방명록을 찾을 수 없습니다."));
 
+        WriterGuard.requireOwner(guestbook.getWriterId(), guestbook.isDeleteYn());
         guestbook.setContent(content);
         guestbook.setModifiedDate(LocalDateTime.now());
         guestbookRepository.save(guestbook);
@@ -51,6 +53,7 @@ public class GuestbookService {
         Guestbook guestbook = guestbookRepository.findById(entryId)
                 .orElseThrow(() -> new IllegalArgumentException("방명록을 찾을 수 없습니다."));
 
+        WriterGuard.requireOwner(guestbook.getWriterId(), guestbook.isDeleteYn());
         guestbook.setDeleteYn(true);
         guestbookRepository.save(guestbook);
     }

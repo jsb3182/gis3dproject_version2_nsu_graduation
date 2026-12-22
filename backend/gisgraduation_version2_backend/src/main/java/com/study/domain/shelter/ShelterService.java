@@ -19,16 +19,8 @@ public class ShelterService {
      */
     public List<ShelterNearResponse> findNear(double lon, double lat, double meter, int limit) {
 
-        // 안전장치: 너무 큰 값 방지dd
-        if (meter <= 0) meter = 500;           // 기본 500m
-        if (limit <= 0) limit = 200;           // 기본 200개
-        if (limit > 1000) limit = 1000;        // 최대 1000개 제한
-
-        System.out.println("📍 Repository 호출 파라미터: lon=" + lon + ", lat=" + lat + ", meter=" + meter + ", limit=" + limit);
-
         List<Object[]> rows = shelterRepository.findNearWithDistance(lon, lat, meter, limit);
 
-        System.out.println("📊 Repository 리턴 rows.size() = " + rows.size());
 
         List<ShelterNearResponse> result = new ArrayList<>();
 

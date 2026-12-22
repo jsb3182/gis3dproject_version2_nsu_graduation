@@ -25,13 +25,11 @@ public class ShelterApiController {
             @RequestParam(defaultValue = "2") double km,
             @RequestParam(defaultValue = "200") int limit
     ) {
-        System.out.println("🔍 대피소 검색 요청: lat=" + lat + ", lon=" + lon + ", km=" + km + ", limit=" + limit);
-        double meter = km * 1000.0;
-        List<ShelterNearResponse> result = shelterService.findNear(lon, lat, meter, limit);
-        System.out.println("✅ 검색 결과: " + result.size() + "개 대피소 발견");
-        if (result.size() > 0) {
-            System.out.println("첫 번째 대피소: " + result.get(0).getDedongSemugo());
+        if (!Double.isFinite(lat) || !Double.isFinite(lon) || !Double.isFinite(km)
+                || Math.abs(lat) > 90 || Math.abs(lon) > 180 || km <= 0 || km > 30
+                || limit <= 0 || limit > 1000) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
         }
-        return result;
+        return shelterService.findNear(lon, lat, km * 1000.0, limit);
     }
 }
