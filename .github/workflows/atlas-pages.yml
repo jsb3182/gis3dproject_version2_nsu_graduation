@@ -33,9 +33,14 @@ jobs:
           cache-dependency-path: fronteend/fronted/package-lock.json
       - run: npm ci --ignore-scripts --no-fund
       - run: npm test
-      - run: npm run build
+      - name: 공개 게시판 연결과 지도 빌드 확인
+        run: |
+          node scripts/check-community.mjs
+          npm run build
         env:
           PAGES_BASE: /${{ github.event.repository.name }}/
+          VITE_ATLAS_SUPABASE_URL: ${{ vars.ATLAS_SUPABASE_URL }}
+          VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY: ${{ vars.ATLAS_SUPABASE_PUBLISHABLE_KEY }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: fronteend/fronted/dist

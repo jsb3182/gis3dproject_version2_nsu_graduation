@@ -40,7 +40,7 @@ for (const path of readdirSync('dist', {recursive: true})) {
   total += info.size
   assert.doesNotMatch(path, /(?:^|[\\/])(?:\.env|node_modules|\.git)|\.(?:py|log|sql|csv|xlsx|zip|pem|map)$/i)
   if (path.startsWith('assets') && path.endsWith('.js')) {
-    assert.doesNotMatch(readFileSync(file, 'utf8'), /eyJ[a-zA-Z0-9_-]{18,}\.|jdbc:postgresql|serviceKey=|localhost:808/)
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /eyJ[a-zA-Z0-9_-]{18,}\.|sb_secret_[\w-]{10,}|sbp_[a-z0-9]{30,}|jdbc:postgresql|serviceKey=|localhost:808/)
   }
 }
 assert.ok(total < 100 * 1024 * 1024)

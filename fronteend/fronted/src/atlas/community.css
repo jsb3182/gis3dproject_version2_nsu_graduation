@@ -1,0 +1,86 @@
+.community-access{display:flex;align-items:center;justify-self:end;gap:16px;white-space:nowrap}
+.community-access button{height:44px;color:#44566a;font-size:14px}
+.community-access button:hover,.community .link,.community .plain:hover{color:var(--blue)}
+.community-access .account{height:40px;padding:0 14px;background:#edf4ff;color:#154dbf;border-radius:9px}
+.community{width:min(730px,94vw);max-height:90dvh;overscroll-behavior:contain;border-radius:18px;padding:0}
+.community.compact{width:min(430px,94vw)}
+.community header,.community footer,.board-bar,.board-bar form,.board-meta,.board-meta span,.board-loading{display:flex;align-items:center;gap:10px}
+.community header{position:sticky;top:0;padding:13px 20px;background:white;border-bottom:1px solid var(--line);z-index:1}
+.community h2{font-size:21px;font-weight:750;margin:0;outline:0}
+.community .end{margin-left:auto}
+.community .board-symbol{color:var(--blue);margin:0 5px}
+.community button{font-size:14px;min-height:44px;transition:background .16s,color .16s,transform .14s}
+.community button:not(:disabled):active{transform:translateY(1px)}
+.community button:disabled{opacity:.5;cursor:default}
+.community .plain{min-width:44px;border-radius:9px}
+.community .plain:hover{background:var(--wash)}
+.community button svg{width:18px;height:18px}
+.community .primary,.community .secondary{border-radius:9px;padding:0 18px;white-space:nowrap;flex:0 0 auto}
+.community .primary{color:white;background:var(--blue);font-weight:620}
+.community .primary:not(:disabled):hover{background:#0c43ae}
+.community .danger,.community .danger:hover,.community .board-error{color:#b32736}
+.community .destructive,.community .destructive:not(:disabled):hover{background:#b32736}
+.community .board-body{padding:24px 26px}
+.community input,.community textarea,.community select,.community .board-bar form{border:1px solid #c8d3e1;border-radius:9px;width:100%;min-width:0;padding:11px 13px;font-size:15px;font-weight:400;min-height:46px;background:white;color:var(--ink)}
+.community textarea{resize:vertical;line-height:1.7;min-height:140px}
+.community textarea:focus-visible{outline:3px solid #638fff;outline-offset:-2px}
+.community .board-bar form{padding:0;gap:0;margin-right:auto;max-width:330px}
+.community .board-bar input{border:none;min-height:44px}
+.community .member-link{white-space:nowrap;padding:0 7px}
+.community .board-form,.community .board-form label{display:flex;flex-direction:column}
+.community .board-form{gap:17px}
+.community .board-form label{gap:7px;color:#334661;font-weight:640;font-size:14px}
+.community .legacy-fields{display:grid;grid-template-columns:1.6fr 1fr;gap:12px}
+.community .legacy-fields label{min-width:0}
+.community .board-error,.community .board-info,.community .board-loading{padding:12px 14px;border-radius:9px;background:#fff1f2;margin-bottom:16px;line-height:1.65}
+.community .board-info,.community .board-loading{color:#1949a4;background:#eff5ff}
+.community .post-list{margin-top:20px;border-top:1px solid var(--line)}
+.community .post-list button{display:flex;justify-content:space-between;text-align:left;border-bottom:1px solid var(--line);width:100%;gap:14px;padding:18px 6px}
+.community .post-list button:hover{background:#f7faff;color:var(--blue)}
+.community .row-title,.community .post-heading,.community .account-label{overflow-wrap:anywhere;word-break:break-word}
+.community .row-title{font-weight:630;font-size:15px;line-height:1.55}
+.community .row-title small{font-size:11px;color:#114cc0;background:#eaf2ff;display:inline-flex;border-radius:5px;padding:2px 6px;margin-left:7px;white-space:nowrap}
+.community .board-meta{color:var(--muted);font-weight:400;font-size:12px;flex-wrap:wrap;gap:6px 12px}
+.community .post-list .board-meta{flex-shrink:0;max-width:52%;justify-content:flex-end;overflow-wrap:anywhere}
+.community .board-meta span{gap:4px}
+.community .board-meta svg{width:15px;height:15px}
+.community .board-empty{padding:48px 0;text-align:center}
+.community .board-empty strong{display:block;font-size:17px}
+.community .board-empty p,.community .board-foot{font-size:13px;color:var(--muted)}
+.community .board-foot{display:block;margin-top:20px}
+.community .account-label{display:block;margin-bottom:22px;font-size:18px}
+.community .post-heading{margin:0 0 10px;font-size:22px;line-height:1.5}
+.community .post-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;font-size:15px;padding:22px 0;margin-top:20px;border-top:1px solid var(--line);min-height:150px;color:var(--ink)}
+.community footer{justify-content:flex-end;margin-top:14px}
+.community .board-pages{justify-content:center}
+@media(max-height:780px) and (min-width:761px){
+  .community.compact header{padding:6px 14px}
+  .community.compact .board-body{padding:15px 22px}
+  .community.compact .board-form{gap:11px}
+  .community.compact .board-form label{gap:4px}
+}
+@media(max-width:1120px){
+  .appbar.with-community{grid-template-columns:auto 1fr auto;padding:0 15px}
+  .appbar.with-community nav{justify-self:center;gap:7px}
+  .community-access{gap:8px}
+  .community-access .about{font-size:0;gap:0;min-width:34px}
+}
+@media(max-width:950px){
+  .with-community nav button svg,.community-access .account svg,.community-access .board-entry svg{display:none}
+}
+@media(max-width:760px){
+  .appbar.with-community{grid-template-columns:1fr auto;padding:0 12px}
+  .community-access{gap:8px}
+  .community-access button{font-size:13px}
+  .community-access .account{padding:0 10px;height:38px}
+  .community header{padding:8px 12px}
+  .community h2{font-size:18px}
+  .community .board-body{padding:18px 16px}
+  .community input,.community textarea,.community select{font-size:16px}
+  .community .board-bar{display:grid;grid-template-columns:1fr auto;gap:8px}
+  .community .board-bar form{grid-column:1/-1;max-width:none}
+  .community .board-bar .member-link{justify-self:start}
+  .community .post-list{margin-top:9px}
+  .community .post-list button{flex-direction:column;align-items:flex-start;gap:7px;padding:14px 2px}
+  .community .post-list .board-meta{max-width:100%;justify-content:flex-start}
+}

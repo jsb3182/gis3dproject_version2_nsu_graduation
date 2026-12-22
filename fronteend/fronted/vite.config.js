@@ -1,5 +1,6 @@
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
+import { communityMode } from './src/api/community.js'
 import vue from '@vitejs/plugin-vue'
 import { viteStaticCopy } from 'vite-plugin-static-copy'
 
@@ -7,6 +8,14 @@ import { viteStaticCopy } from 'vite-plugin-static-copy'
 export default defineConfig({
   base: process.env.PAGES_BASE || '/',
   plugins: [
+    // 잘못된 주소나 관리자 키가 소스 번들에 들어가기 전에 중단한다.
+    {name:'atlas-public-config', config(_, {mode}) {
+      const env = loadEnv(mode,process.cwd(),'VITE_ATLAS_')
+      const backend = communityMode(env)
+      if (process.env.PAGES_BASE && backend === 'spring') {
+        throw new Error('Pages에서는 같은 출처의 Spring 세션을 사용할 수 없습니다.')
+      }
+    }},
     vue(),
     viteStaticCopy({
       targets: ['index.js', 'Workers', 'Assets', 'ThirdParty', 'Widgets'].map(file => ({
@@ -22,7 +31,7 @@ export default defineConfig({
         target: 'http://localhost:8080', changeOrigin: true,
         rewrite: path => path.replace(/^\/api-geoserver/, '/geoserver')
       },
-      '/api': { target: 'http://localhost:8081', changeOrigin: true }
+      '^/(api/|login$|logout$)': { target: 'http://127.0.0.1:8081', changeOrigin: true }
     }
   }
 })

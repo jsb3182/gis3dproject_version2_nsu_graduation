@@ -2,13 +2,23 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { BarChart3, Map as MapIcon, Route, Info, LocateFixed, Layers, Minus, Plus, Maximize, X,
   Building2, Users, Copy, Check, Play, Pause, RotateCcw, ChevronUp, ChevronDown, Box, MapPin, Navigation,
-  Crosshair, ExternalLink, Database, LoaderCircle } from '@lucide/vue'
+  Crosshair, ExternalLink, Database, LoaderCircle, MessageSquareText, UserRound } from '@lucide/vue'
 import { useAtlas } from './store.js'
 import { km, num, distance, ground, HOME } from './locations.js'
 import { GRID_COLORS } from './map/atlasData.js'
 import AtlasMap from './map/AtlasMap.vue'
 import SearchPanel from './SearchPanel.vue'
 import ResearchPanel from './ResearchPanel.vue'
+import Community from './Community.vue'
+import { communityMode } from '../api/community.js'
+
+const community = ref(), member = shallowRef(null)
+const provider = communityMode({
+  DEV:import.meta.env.DEV,
+  VITE_ATLAS_SPRING:import.meta.env.VITE_ATLAS_SPRING,
+  VITE_ATLAS_SUPABASE_URL:import.meta.env.VITE_ATLAS_SUPABASE_URL,
+  VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY:import.meta.env.VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY
+})
 
 const a = useAtlas()
 const tabs = [{id: 'map', title: '지도 탐색', icon: MapIcon}, {id: 'analysis', title: '지역 분석', icon: BarChart3},
@@ -112,7 +122,7 @@ async function copyAddress() {
   } catch { notify('주소를 선택해 복사해 주세요.') }
 }
 function keyboard(e) {
-  if (e.key === 'Escape' && !info.value.open) {
+  if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
     if (detail.value) dismiss()
     else if (layers.value) hideLayers()
     else open.value = false
@@ -144,7 +154,14 @@ onMounted(async () => {
   window.addEventListener('popstate', restoreTab)
   window.addEventListener('keydown', keyboard)
   await a.load()
-  if (location.hash) restoreTab()
+  if (provider === 'supabase' && new URLSearchParams(location.search).has('code')) {
+    history.replaceState(null,'',location.pathname)
+    community.value.open('login','이메일 확인 링크로 돌아왔습니다. 가입한 이메일로 로그인해 주세요.')
+  } else if (provider !== 'off' && ['#board','#signup','#login'].includes(location.hash)) {
+    const page = location.hash.slice(1)
+    history.replaceState(null,'',location.pathname)
+    community.value.open(page === 'board' ? 'list' : page)
+  } else if (location.hash) restoreTab()
 })
 onUnmounted(() => {
   clearTimeout(searchTimer)
@@ -158,7 +175,7 @@ onUnmounted(() => {
 
 <template>
   <div class="atlas" @click="hideLayers">
-    <header class="appbar">
+    <header class="appbar" :class="{'with-community':provider !== 'off'}">
       <a href="#map" @click.prevent="chooseTab('map'); a.resetSearch(); a.focus = {...HOME}" class="brand">
         <img src="/shelter.svg" width="34" height="38" alt="">대피지도
       </a>
@@ -167,8 +184,15 @@ onUnmounted(() => {
           <component :is="t.icon" :size="18"/>{{t.title}}
         </button>
       </nav>
-      <button class="about" @click="info.showModal()"><Info :size="18"/>이용 안내</button>
+      <div class="community-access">
+        <button class="about" aria-label="이용 안내" @click="info.showModal()"><Info :size="18"/>이용 안내</button>
+        <template v-if="provider !== 'off'">
+          <button class="board-entry" @click="community.open()"><MessageSquareText :size="17"/>게시판</button>
+          <button class="account" @click="community.open('login')"><UserRound :size="16"/>{{member ? '내 계정' : '로그인'}}</button>
+        </template>
+      </div>
     </header>
+    <Community v-if="provider !== 'off'" ref="community" :mode="provider" @session="member = $event"/>
     <main>
       <aside :class="['sidebar', {expanded: open, hiddenDetail: detail}]">
         <button class="handle" @click="open = !open" :aria-expanded="open">
