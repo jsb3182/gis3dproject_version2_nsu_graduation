@@ -24,6 +24,7 @@ services:
       SKIP_DEMO_DATA: "true"
     volumes:
       - atlas-layers:/opt/geoserver_data
+      - ./private/atlas:/opt/atlas:ro
     depends_on:
       db:
         condition: service_healthy

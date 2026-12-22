@@ -3,12 +3,28 @@ import json
 import unittest
 
 from webgis.shelters import PUBLIC, read_shelters, REGIONS
-from webgis.prepare import distances
+from webgis.prepare import LOCAL, distances
+from webgis.geopackage import features
 from webgis.optimize import search
 from webgis.mobility import indices
 
 
 class CoverageTest(unittest.TestCase):
+    def test_coverage_layer(self):
+        data = json.loads((PUBLIC / "simulation.json").read_text("utf-8"))
+        polygons = list(features(data))
+        self.assertEqual(len(polygons), sum(len(r["cells"]) for r in data["regions"].values()))
+        for feature in polygons:
+            ring, = feature["geometry"]["coordinates"]
+            self.assertEqual(ring[0], ring[-1])
+            x, y = LOCAL.transform(*ring[0])
+            right, top = LOCAL.transform(*ring[2])
+            self.assertAlmostEqual(right - x, 500, places=3)
+            self.assertAlmostEqual(top - y, 500, places=3)
+            self.assertIn(feature["properties"]["zone"], REGIONS)
+        with self.assertRaises(ValueError):
+            list(features({**data, "synthetic": False}))
+
     def test_road_distance(self):
         graph = {0: {1: 20, 2: 60}, 1: {2: 10}, 2: {}, 3: {}}
         self.assertEqual(distances(graph, 0), {0: 0, 1: 20, 2: 30})
