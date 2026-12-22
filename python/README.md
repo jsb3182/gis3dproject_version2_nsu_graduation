@@ -25,3 +25,14 @@ GDAL의 ogr2ogr이 설치된 환경에서 아래 명령으로 이미 공개된 s
 기존 파일은 보존한다. 다시 만들 때는 --output으로 다른 .gpkg 경로를 지정한다. EPSG:5179에서 500m 정사각형을 복원하고 EPSG:4326의 Polygon으로 변환한다. coverage에는 분석 권역 코드와 이름, 격자 크기, 최근접 경로의 추정 거리(m), 도로망 근사 여부(1 또는 0)만 담긴다. 각 격자의 인구는 포함하지 않는다.
 
 Compose를 쓸 때는 GeoServer의 /opt/atlas/coverage.gpkg에서 읽을 수 있다. 이 전용 폴더에는 지도에 쓸 자료만 둔다. 공개용 JSON에는 영향이 없다.
+
+## GeoServer에서 웹 레이어 갱신
+
+1. 로컬 GeoServer에서 atlas 작업공간을 만들고 GeoPackage의 coverage 테이블을 network라는 이름으로 발행한다. 좌표계는 EPSG:4326이다. 레이어에 webgis/network.sld를 기본 스타일로 적용한다.
+2. [GeoWebCache 격자 설정](https://docs.geoserver.org/main/en/user/geowebcache/webadmin/gridsets/)에서 EPSG:900913, 256px, PNG를 사용한다. 자료나 스타일을 갱신하면 해당 레이어의 이전 캐시를 무효화하고 미리보기에서 파란색과 주황색을 점검한다.
+3. Python 폴더에서 아래 명령을 실행한다. 포트는 로컬 GeoServer에 맞게 지정한다.
+
+    python -m webgis.tiles --port 8080
+
+4. 변환기는 127.0.0.1의 /geoserver/gwc/service/wmts에서 atlas:network 레이어만 요청한다. 단계 3~13의 타일을 모두 받은 다음 public/data/network에 기록하고 src/atlas/map/network.json에 표시 범위와 분석 데이터의 체크섬을 남긴다. 배경지도는 포함하지 않는다.
+5. 프론트엔드의 npm test와 npm run build로 분석 자료, 체크섬, 타일 경로, 크기를 점검한다. 영역이 바뀌면 사용하지 않는 타일을 검토하고 분석 JSON·타일·범위 설정을 같이 커밋한다. 기존 공개 데이터만으로 개발할 때는 GeoServer가 필요 없다.

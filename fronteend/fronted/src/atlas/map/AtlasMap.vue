@@ -5,8 +5,10 @@ import View from 'ol/View.js'
 import TileLayer from 'ol/layer/Tile.js'
 import VectorLayer from 'ol/layer/Vector.js'
 import OSM from 'ol/source/OSM.js'
+import XYZ from 'ol/source/XYZ.js'
+import coverage from './network.json'
 import VectorSource from 'ol/source/Vector.js'
-import { fromLonLat, toLonLat } from 'ol/proj.js'
+import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js'
 import { fromExtent } from 'ol/geom/Polygon.js'
 import Feature from 'ol/Feature.js'
 import { Style, Circle, Fill, Stroke, Text, Icon } from 'ol/style.js'
@@ -15,11 +17,22 @@ import { HOME } from '../locations.js'
 
 const props = defineProps({
   shelters: Array, selectedId: String, mode: String, focus: Object,
-  userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean
+  userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean, showNetwork: Boolean
 })
-const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell'])
+const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell', 'networkError'])
 const planar = ref(null), globe = ref(null), busy = ref(false), tileError = ref(false)
 const base = new OSM({crossOrigin: 'anonymous', maxZoom: 19})
+const network = new TileLayer({
+  source: new XYZ({
+    url: import.meta.env.BASE_URL + 'data/network/{z}/{x}/{y}.png',
+    minZoom: coverage.minZoom, maxZoom: coverage.maxZoom, wrapX: false
+  }),
+  extent: transformExtent(coverage.extent, 'EPSG:4326', 'EPSG:3857'),
+  opacity: 0.62, visible: false
+})
+network.getSource().on('tileloaderror', () => {
+  if (props.showNetwork) emit('networkError')
+})
 const pins = new VectorLayer({zIndex: 2, style: markerStyle})
 const selection = new VectorLayer({zIndex: 3, source: new VectorSource(), style: markerStyle})
 const locate = new VectorLayer({zIndex: 4, source: new VectorSource()})
@@ -135,7 +148,7 @@ async function switchMode() {
   busy.value = true
   try {
     const {createGlobe} = await import('./globe.js')
-    const next = await createGlobe(globe.value, report, choose, cell => emit('cell', cell))
+    const next = await createGlobe(globe.value, report, choose, cell => emit('cell', cell), () => emit('networkError'))
     if (disposed || attempt !== revision) { next.destroy(); return }
     scene = next
     scene.go(last)
@@ -149,7 +162,7 @@ async function switchMode() {
 
 onMounted(() => {
   map = new OlMap({target: planar.value, controls: [], view,
-    layers: [new TileLayer({source: base, className: 'base-tiles'}), grid, pins, selection, locate]})
+    layers: [new TileLayer({source: base, className: 'base-tiles'}), network, grid, pins, selection, locate]})
   map.on('moveend', () => {
     if (props.mode !== '2d') return
     const [lon, lat] = toLonLat(view.getCenter())
@@ -174,6 +187,10 @@ watch(() => props.mode, switchMode)
 watch(() => [props.shelters, props.selectedId, props.closedIds], updatePins)
 watch(() => [props.showGrid, props.cells], updateGrid)
 watch(() => props.userLocation, updateUser)
+watch(() => [props.showNetwork, props.mode], ([visible, mode]) => {
+  network.setVisible(visible && mode === '2d')
+  refresh3D()
+}, {immediate: true})
 watch(() => props.showShelters, visible => {
   pins.setVisible(visible)
   selection.setVisible(visible)

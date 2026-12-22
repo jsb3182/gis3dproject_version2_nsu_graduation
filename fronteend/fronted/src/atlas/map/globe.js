@@ -1,6 +1,7 @@
 import { TILE_URL, WORLD_RESOLUTION, GRID_COLORS, cellBounds, clampZoom, splitPins } from './atlasData.js'
+import coverage from './network.json'
 
-export async function createGlobe(element, onView, onSelect, onCell) {
+export async function createGlobe(element, onView, onSelect, onCell, onNetworkError) {
   const base = import.meta.env.BASE_URL + 'cesium/'
   window.CESIUM_BASE_URL = base
   if (!document.querySelector('[data-atlas-cesium]')) {
@@ -21,6 +22,15 @@ export async function createGlobe(element, onView, onSelect, onCell) {
   })
   const {camera, scene, entities} = viewer
   viewer.imageryLayers.addImageryProvider(new C.UrlTemplateImageryProvider({url: TILE_URL, maximumLevel: 19}))
+  const networkProvider = new C.UrlTemplateImageryProvider({
+    url: import.meta.env.BASE_URL + 'data/network/{z}/{x}/{y}.png',
+    rectangle: C.Rectangle.fromDegrees(...coverage.extent),
+    minimumLevel: coverage.minZoom, maximumLevel: coverage.maxZoom, enablePickFeatures: false
+  })
+  const network = viewer.imageryLayers.addImageryProvider(networkProvider)
+  network.alpha = 0.62
+  network.show = false
+  networkProvider.errorEvent.addEventListener(() => { if (network.show) onNetworkError() })
   scene.globe.baseColor = C.Color.fromCssColorString('#dce6ef')
   scene.screenSpaceCameraController.minimumZoomDistance = 70
   scene.screenSpaceCameraController.maximumZoomDistance = 4000000
@@ -85,6 +95,7 @@ export async function createGlobe(element, onView, onSelect, onCell) {
     pending = null
     if (!lastView || !input) return
     const {showGrid, cells, shelters, selectedId, closedIds, showShelters, userLocation} = input
+    network.show = input.showNetwork
     updateCells(showGrid ? cells : null)
     scene.requestRender()
     const signature = [lastView, shelters, selectedId, closedIds, showShelters, userLocation]

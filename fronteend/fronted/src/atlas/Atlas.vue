@@ -15,6 +15,7 @@ const tabs = [{id: 'map', title: '지도 탐색', icon: MapIcon}, {id: 'analysis
   {id: 'sim', title: '시뮬레이션', icon: Route}]
 const map = ref(), info = ref(), message = ref(''), layers = ref(false), open = ref(false), locating = ref(false)
 const stack = shallowRef([]), cell = ref(null), copied = ref(false)
+const network = ref(false)
 const detail = computed(() => a.selected || stack.value.length || cell.value)
 const isMap = computed(() => a.tab === 'map')
 let noticeTimer, playTimer, copyTimer, searchTimer
@@ -48,6 +49,12 @@ function showStack(sites) {
   open.value = false
 }
 function hideLayers() { layers.value = false }
+function disableNetwork() {
+  if (!network.value) return
+  network.value = false
+  a.gridVisible = true
+  notify('거리 계산 근거를 불러오지 못했습니다. 기본 지도에서 계속 이용할 수 있습니다.')
+}
 async function fit() {
   clearTimeout(searchTimer)
   await nextTick()
@@ -56,7 +63,7 @@ async function fit() {
   else map.value?.fitRegion(a.visible, isMap.value ? 16 : 13)
   open.value = false
 }
-function chooseTab(id, update = true) {
+function chooseTab(id, update = true, fitArea = true) {
   if (!tabs.some(t => t.id === id)) id = 'map'
   if (update && location.hash !== '#' + id) history.pushState(null, '', '#' + id)
   if (id === a.tab) { dismiss(); open.value = true; return }
@@ -64,9 +71,10 @@ function chooseTab(id, update = true) {
   a.minute = a.config.minutes
   hideLayers()
   dismiss()
+  network.value = false
   a.tab = id
   a.pinsVisible = a.gridVisible = true
-  fit()
+  if (fitArea) fit()
 }
 function restoreTab() { chooseTab(location.hash.substring(1) || 'map', false) }
 function requestLocation() {
@@ -75,7 +83,7 @@ function requestLocation() {
   locating.value = true
   navigator.geolocation.getCurrentPosition(({coords}) => {
     locating.value = false
-    if (!isMap.value) chooseTab('map')
+    if (!isMap.value) chooseTab('map', true, false)
     a.resetSearch()
     a.location = {lon: coords.longitude, lat: coords.latitude}
     a.focus = {...a.location, zoom: 15}
@@ -119,7 +127,13 @@ watch(() => a.playing, active => {
 })
 watch(() => a.config, () => { cell.value = null }, {deep: true})
 watch(() => a.minute, () => { cell.value = null })
-watch(() => a.zone, () => { a.config.closed = ''; a.playing = false; dismiss(); fit() })
+watch(() => a.zone, () => {
+  a.config.closed = ''
+  a.playing = false
+  a.minute = a.config.minutes
+  dismiss()
+  fit()
+})
 watch(() => a.query, text => {
   clearTimeout(searchTimer)
   if (text && isMap.value) searchTimer = setTimeout(() => {
@@ -172,6 +186,7 @@ onUnmounted(() => {
       <section class="geography" aria-label="대피소 지도">
         <AtlasMap ref="map" :shelters="a.visible" :mode="a.mode" :selected-id="a.selectedId" :focus="a.focus"
           :user-location="a.location" :cells="a.cells" :closed-ids="a.closed" :show-grid="a.gridVisible"
+          :show-network="network" @network-error="disableNetwork"
           :show-shelters="a.pinsVisible" @view="a.view = $event" @select="onPin" @stack="showStack" @cell="showCell"
           @error="a.mode = '2d'; notify($event)"/>
         <div class="map-top">
@@ -182,8 +197,9 @@ onUnmounted(() => {
           <button class="layers-btn floating" aria-label="레이어" @click.stop="layers = !layers" :aria-expanded="layers"><Layers/>레이어</button>
           <div v-if="layers" class="layer-panel floating" @click.stop>
             <label class="switch-label"><input type="checkbox" v-model="a.pinsVisible">대피소 위치</label>
-            <label v-if="!isMap" class="switch-label"><input type="checkbox" v-model="a.gridVisible">모의 인구 격자</label>
-            <small v-else>지역 분석에서 500m 격자를 볼 수 있습니다.</small>
+            <label v-if="!isMap" class="switch-label"><input type="checkbox" v-model="a.gridVisible" @change="network = false; cell = null">모의 인구 격자</label>
+            <label class="switch-label"><input type="checkbox" v-model="network" @change="a.gridVisible = !network; cell = null">거리 계산 근거</label>
+            <small>천안·아산의 3개 분석 권역 전체를 표시합니다. 시설 폐쇄와 후보 추가 전의 기준입니다.</small>
           </div>
         </div>
         <div class="toolbox">
@@ -237,6 +253,10 @@ onUnmounted(() => {
           <b>{{a.tab === 'sim' ? '미도착' : '미배정'}} 비율</b>
           <span>0%</span><i v-for="c in GRID_COLORS" :key="c" :style="{background: c}"></i><span>100%</span>
         </div>
+        <div v-if="network" :class="['legend','floating',{raised: a.tab === 'sim'}]">
+          <b>거리 계산</b><i style="background:#156e92"></i><span>도로망 근사</span>
+          <i style="background:#bf641d"></i><span>직선거리 보정</span>
+        </div>
         <div v-if="a.mode === '3d'" class="height-hint">기둥 높이는 시설 정원의 상대적 크기입니다.</div>
         <div v-if="a.tab === 'sim' && a.result" class="timeline floating">
           <button class="play" @click="togglePlay" :aria-label="a.playing ? '일시 정지' : '재생'"><component :is="a.playing ? Pause : Play" :size="18" fill="currentColor"/></button>
@@ -262,6 +282,7 @@ onUnmounted(() => {
         <h3>위치를 어떻게 사용하나요?</h3>
         <p>내 위치 버튼을 누르면 브라우저에서 직선거리를 계산합니다. 위치 좌표를 별도로 저장하지 않습니다. 배경지도는 표시 범위에 따라 OpenStreetMap에서 받습니다.</p>
         <h3>격자 색상과 모의실험</h3>
+        <p>레이어에서 거리 계산 근거를 켜면 천안·아산 격자별로 이동 비용이 가장 낮은 시설까지의 거리 산출 방식을 볼 수 있습니다. 파랑은 도로망 근사, 주황은 직선거리의 1.3배입니다. 폐쇄와 후보 추가 전의 자료를 GeoServer에서 미리 그렸습니다.</p>
         <p>2025년 500m 격자에 가상 인구를 배치하고 선택한 주의 통신 모바일 시군구 관외 유입·유출 건수 비율을 적용합니다. 반복 이동이 포함되므로 실제 체류 인구로 해석할 수 없습니다. 천안 두 구와 아산의 시설 인근만 계산하며 권역을 넘는 이동은 제외합니다.</p>
         <p>선택한 시간 내에 연결되는 최대 12개 시설을 대상으로 수용 정원을 지키며 배정합니다. 최대 배정은 배정 인원을 최대로 하고, Huff는 정원이 크고 가까운 시설을 먼저 선택합니다. 입구 대기나 도로 혼잡은 포함하지 않습니다.</p>
         <p>지도 색은 남은 인원의 비율입니다. 25% 미만은 녹청, 50% 미만은 노랑, 75% 미만은 주황, 그 이상은 빨강입니다. 격자를 누르면 인원수를 볼 수 있습니다.</p>
