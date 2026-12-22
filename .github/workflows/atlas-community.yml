@@ -1,0 +1,43 @@
+name: 회원·게시판 검증
+on:
+  push:
+    branches: [codex/atlas-release]
+    paths:
+      - 'backend/gisgraduation_version2_backend/**'
+      - 'db/migrations/**'
+      - 'db/tests/**'
+      - '.github/workflows/atlas-community.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  community:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            backend/gisgraduation_version2_backend
+            db/migrations
+            db/tests
+      - name: 임시 PostgreSQL에서 비회원·작성자·다른 회원의 권한 검증
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$(pg_config --bindir):$PATH"
+          export PGHOST="$(mktemp -d)"
+          export PGDATA="$PGHOST/data"
+          initdb -D "$PGDATA" --encoding=UTF8 --locale=C --auth-local=trust --auth-host=reject
+          pg_ctl -D "$PGDATA" -l "$PGHOST/postgres.log" -o "-k $PGHOST -c listen_addresses=''" -w start
+          trap 'pg_ctl -D "$PGDATA" -m fast -w stop' EXIT
+          createdb atlas_rls_test
+          psql -X -d atlas_rls_test -v ON_ERROR_STOP=1 -f db/tests/atlas_board.sql
+      - name: Java 17로 Spring 회원·세션·게시판 테스트 및 패키징
+        working-directory: backend/gisgraduation_version2_backend
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          bash ./mvnw -B --no-transfer-progress package
