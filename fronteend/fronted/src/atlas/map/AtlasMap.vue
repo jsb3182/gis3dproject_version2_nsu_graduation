@@ -1,0 +1,203 @@
+<script setup>
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import OlMap from 'ol/Map.js'
+import View from 'ol/View.js'
+import TileLayer from 'ol/layer/Tile.js'
+import VectorLayer from 'ol/layer/Vector.js'
+import OSM from 'ol/source/OSM.js'
+import VectorSource from 'ol/source/Vector.js'
+import { fromLonLat, toLonLat } from 'ol/proj.js'
+import { fromExtent } from 'ol/geom/Polygon.js'
+import Feature from 'ol/Feature.js'
+import { Style, Circle, Fill, Stroke, Text, Icon } from 'ol/style.js'
+import { makePins, pointFeature, fitView, cellBounds, GRID_COLORS, clampZoom, motionDuration } from './atlasData.js'
+import { HOME } from '../locations.js'
+
+const props = defineProps({
+  shelters: Array, selectedId: String, mode: String, focus: Object,
+  userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean
+})
+const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell'])
+const planar = ref(null), globe = ref(null), busy = ref(false), tileError = ref(false)
+const base = new OSM({crossOrigin: 'anonymous', maxZoom: 19})
+const pins = new VectorLayer({zIndex: 2, style: markerStyle})
+const selection = new VectorLayer({zIndex: 3, source: new VectorSource(), style: markerStyle})
+const locate = new VectorLayer({zIndex: 4, source: new VectorSource()})
+const grid = new VectorLayer({zIndex: 1, source: new VectorSource()})
+const view = new View({center: fromLonLat([HOME.lon, HOME.lat]), zoom: HOME.zoom, minZoom: 3, maxZoom: 19})
+let map, scene, revision = 0, last = {...HOME}, disposed = false
+let failed = 0
+base.on('tileloaderror', () => { if (++failed >= 3) tileError.value = true })
+base.on('tileloadend', () => { failed = 0; tileError.value = false })
+
+const fill = color => new Fill({color})
+const stroke = (color, width) => new Stroke({color, width})
+const dot = (radius, color, outline, width) => new Style({
+  image: new Circle({radius, fill: fill(color), stroke: stroke(outline, width)})
+})
+const styles = new Map()
+function markerStyle(feature) {
+  const points = feature.get('points')
+  const count = points.length
+  const selected = feature.get('selected')
+  const closed = feature.get('closed')
+  const virtual = points[0].virtual
+  const key = [count, selected, closed, virtual].join('-')
+  if (styles.has(key)) return styles.get(key)
+  const color = virtual ? '#9a5412' : closed ? '#5f6978' : selected ? '#102955' : '#1855d8'
+  let style
+  if (count > 1) {
+    const radius = count < 10 ? 16 : count < 100 ? 19 : count < 1000 ? 22 : 26
+    style = [dot(radius + 5, '#2463d932', 'transparent', 0), new Style({
+      image: new Circle({radius, fill: fill(color), stroke: stroke('white', 2.5)}),
+      text: new Text({text: String(count), fill: fill('#fff'), font: 'bold 13px sans-serif'})
+    })]
+  } else {
+    const icon = virtual ? 'M13 18h12M19 12v12' : closed ? 'M13 12l12 12M25 12 13 24' : 'M11 17l8-7 8 7M13 16v9h4v-5h4v5h4v-9'
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="46" viewBox="0 0 38 44"><path fill="${color}" stroke="white" stroke-width="2.6" d="M19 42C15 38 2 27 2 18a17 17 0 1 1 34 0c0 9-13 20-17 24Z"/><path d="${icon}" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2"/></svg>`
+    style = new Style({image: new Icon({anchor: [0.5, 1], scale: selected ? 1.14 : 0.81,
+      src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)}), zIndex: selected ? 5 : 2})
+  }
+  styles.set(key, style)
+  return style
+}
+const shades = GRID_COLORS.map(c => new Style({fill: fill(c + '80'), stroke: stroke('#ffffffaa', 1)}))
+
+function updatePins() {
+  if (!map) return
+  const {clusters, selected, selectedClosed} = makePins(props.shelters, props.selectedId, props.closedIds)
+  pins.getSource()?.setSource(null)
+  pins.setSource(clusters)
+  selection.getSource().clear()
+  if (selected) {
+    const pin = pointFeature(selected)
+    pin.setProperties({points: [selected], selected: true, closed: selectedClosed})
+    selection.getSource().addFeature(pin)
+  }
+  refresh3D()
+}
+function updateGrid() {
+  grid.getSource().clear(true)
+  if (props.showGrid) {
+    grid.getSource().addFeatures(props.cells.flatMap(cell => {
+      const bounds = cellBounds(cell)
+      if (!bounds) return []
+      const polygon = fromExtent(bounds.extent).transform('EPSG:4326', 'EPSG:3857')
+      const f = new Feature({geometry: polygon, cell})
+      f.setStyle(shades[bounds.level])
+      return [f]
+    }))
+  }
+  refresh3D()
+}
+function updateUser() {
+  locate.getSource().clear()
+  if (props.userLocation) {
+    const p = pointFeature(props.userLocation)
+    p.setStyle([dot(21, '#1a65ff28', '#1a65ff55', 1), dot(8, '#0079fd', 'white', 3)])
+    locate.getSource().addFeature(p)
+  }
+  refresh3D()
+}
+function choose(points) {
+  if (points.length === 1) return emit('select', points[0].id)
+  const f = fitView(points, planar.value, Math.min(19, last.zoom + 3))
+  if (last.zoom > 18 || points.every(p => p.lon === points[0].lon && p.lat === points[0].lat)) emit('stack', points)
+  else go({...f, zoom: Math.max(last.zoom + 1, f.zoom)})
+}
+function report(pos) {
+  last = pos
+  emit('view', pos)
+}
+function go(pos, animate = true) {
+  if (!pos) return
+  last = {...pos, zoom: clampZoom(pos.zoom)}
+  if (scene) scene.go(last)
+  else {
+    view.cancelAnimations()
+    view.animate({center: fromLonLat([pos.lon, pos.lat]), zoom: last.zoom,
+      duration: animate ? motionDuration() : 0})
+  }
+}
+function refresh3D() {
+  scene?.draw(props)
+}
+async function switchMode() {
+  const attempt = ++revision
+  if (props.mode === '2d') {
+    busy.value = false
+    scene?.destroy()
+    scene = null
+    map?.updateSize()
+    go(last, false)
+    return
+  }
+  busy.value = true
+  try {
+    const {createGlobe} = await import('./globe.js')
+    const next = await createGlobe(globe.value, report, choose, cell => emit('cell', cell))
+    if (disposed || attempt !== revision) { next.destroy(); return }
+    scene = next
+    scene.go(last)
+    refresh3D()
+  } catch {
+    if (attempt === revision && !disposed) emit('error', '이 기기에서는 3D 지도를 열 수 없어 2D로 돌아왔습니다.')
+  } finally {
+    if (attempt === revision) busy.value = false
+  }
+}
+
+onMounted(() => {
+  map = new OlMap({target: planar.value, controls: [], view,
+    layers: [new TileLayer({source: base, className: 'base-tiles'}), grid, pins, selection, locate]})
+  map.on('moveend', () => {
+    if (props.mode !== '2d') return
+    const [lon, lat] = toLonLat(view.getCenter())
+    report({lon, lat, zoom: view.getZoom()})
+  })
+  map.on('pointermove', e => {
+    if (!e.dragging) planar.value.style.cursor = map.hasFeatureAtPixel(e.pixel, {hitTolerance: 3}) ? 'pointer' : 'grab'
+  })
+  map.on('singleclick', e => {
+    const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5})
+    if (f?.get('points')) choose(f.get('points'))
+    else if (f?.get('cell')) emit('cell', f.get('cell'))
+    else emit('select', null)
+  })
+  updatePins()
+  updateGrid()
+  updateUser()
+  if (props.focus) go(props.focus, false)
+})
+watch(() => props.focus, pos => go(pos))
+watch(() => props.mode, switchMode)
+watch(() => [props.shelters, props.selectedId, props.closedIds], updatePins)
+watch(() => [props.showGrid, props.cells], updateGrid)
+watch(() => props.userLocation, updateUser)
+watch(() => props.showShelters, visible => {
+  pins.setVisible(visible)
+  selection.setVisible(visible)
+  refresh3D()
+}, {immediate: true})
+onBeforeUnmount(() => {
+  disposed = true
+  revision++
+  scene?.destroy()
+  pins.getSource()?.setSource(null)
+  map?.dispose()
+})
+defineExpose({
+  zoomBy(delta) { go({...last, zoom: last.zoom + delta}) },
+  resetNorth() { if (scene) go(last); else view.animate({rotation: 0, duration: motionDuration()}) },
+  fitRegion(points = props.shelters, maxZoom = 16) { go(fitView(points, planar.value, maxZoom)) }
+})
+</script>
+
+<template>
+  <div ref="planar" class="map-pane" :class="{conceal: mode === '3d' && !busy}" tabindex="0" aria-label="2D 대피소 지도"></div>
+  <div ref="globe" class="map-pane globe-pane" :class="{conceal: mode !== '3d'}" aria-label="3D 대피소 지도"></div>
+  <div v-if="busy || (tileError && mode === '2d')" class="map-message" role="status">
+    {{ busy ? '3D 지도를 불러오는 중…' : '배경지도를 불러오지 못했습니다. 시설 목록은 계속 이용할 수 있습니다.' }}
+  </div>
+  <a class="map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+</template>

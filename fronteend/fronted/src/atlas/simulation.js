@@ -1,0 +1,143 @@
+import { distance } from './locations.js'
+
+export const BASE = { speed: 4, minutes: 10, demand: 500, week: 0, strategy: 'capacity',
+  closed: '', candidates: false }
+export const EXTRA_CAPACITY = 2000
+
+export function candidateSites(zone) {
+  return zone.candidates.map((i, n) => ({
+    id: 'candidate-' + i, name: '가상 후보지 ' + (n + 1),
+    lon: zone.cells[i].lon, lat: zone.cells[i].lat, capacity: EXTRA_CAPACITY,
+    virtual: true, address: '추가 배치 효과를 보는 연구용 가상 위치'
+  }))
+}
+
+// 정수 최대 유량. 잔여 그래프에서 기존 배정을 바꾸므로 근처 대피소 한 곳만
+// 선택할 수 있는 격자가 다른 격자에 밀려 미배정되는 문제를 줄인다.
+function allocate(cells, limits) {
+  const source = 0, sink = cells.length + limits.size + 1
+  const graph = Array.from({length: sink + 1}, () => [])
+  const station = new Map()
+  function edge(a, b, cap) {
+    const f = {to: b, left: cap, rev: graph[b].length}
+    graph[b].push({to: a, left: 0, rev: graph[a].length})
+    graph[a].push(f)
+    return f
+  }
+  for (const [id, cap] of limits) {
+    const i = cells.length + station.size + 1
+    station.set(id, i)
+    edge(i, sink, cap)
+  }
+  cells.forEach((cell, i) => {
+    edge(source, i + 1, cell.population)
+    for (const r of cell.paths) r.edge = edge(i + 1, station.get(r.id), cell.population)
+  })
+  const level = new Int32Array(graph.length), next = new Int32Array(graph.length)
+  function send(v, want) {
+    if (v === sink) return want
+    for (; next[v] < graph[v].length; next[v]++) {
+      const e = graph[v][next[v]]
+      if (!e.left || level[e.to] !== level[v] + 1) continue
+      const sent = send(e.to, Math.min(want, e.left))
+      if (sent) {
+        e.left -= sent
+        graph[e.to][e.rev].left += sent
+        return sent
+      }
+    }
+    return 0
+  }
+  for (;;) {
+    level.fill(-1)
+    level[source] = 0
+    const queue = [source]
+    for (const v of queue) {
+      for (const e of graph[v]) if (e.left && level[e.to] === -1) {
+        level[e.to] = level[v] + 1
+        queue.push(e.to)
+      }
+    }
+    if (level[sink] < 0) break
+    next.fill(0)
+    while (send(source, Infinity)) { /* 현재 단계의 잔여 유량 소진 */ }
+  }
+  for (const c of cells) for (const r of c.paths) r.people = c.population - r.edge.left
+}
+
+// Huff 모형에서 정원/거리²에 비례하는 첫 선택을 구한 뒤 정원을 초과한 수요는
+// 같은 시간창의 다른 시설에 재분배한다. 처리 순서에 따른 차이가 생길 수 있다.
+function huff(cells, limits) {
+  const available = new Map(limits)
+  for (const c of cells) {
+    let rest = c.population
+    while (rest > 0) {
+      const options = c.paths.filter(p => available.get(p.id) > 0)
+      if (!options.length) break
+      const total = options.reduce((n, r) => n + r.weight, 0)
+      const starting = rest
+      for (const r of options) {
+        const take = Math.min(rest, available.get(r.id), Math.round(starting * r.weight / total))
+        r.people += take
+        available.set(r.id, available.get(r.id) - take)
+        rest -= take
+      }
+      if (rest === starting) {
+        const first = options.reduce((a, b) => a.weight >= b.weight ? a : b)
+        first.people++
+        available.set(first.id, available.get(first.id) - 1)
+        rest--
+      }
+    }
+  }
+}
+
+export function simulate(zone, shelters, options = {}) {
+  const cfg = {...BASE, ...options}
+  const additions = cfg.candidates ? candidateSites(zone) : []
+  const limits = new Map([...shelters, ...additions]
+    .filter(s => s.id !== cfg.closed && s.capacity > 0).map(s => [s.id, s.capacity]))
+  const index = zone.flow[cfg.week]?.index ?? 100
+  const population = Math.round(cfg.demand * index / 100)
+  const arrivals = Array(cfg.minutes + 1).fill(0)
+  const occupancy = new Map()
+  let reachable = 0, assigned = 0, road = 0
+  const cells = zone.cells.map(point => {
+    const paths = []
+    const routes = point.routes.concat(additions.map(s => [s.id, 1.3 * distance(point, s), 0]))
+    for (const [id, meters, network] of routes) {
+      const minutes = Math.max(1, Math.ceil(60 * meters / (cfg.speed * 1000)))
+      if (!limits.has(id) || minutes > cfg.minutes) continue
+      paths.push({id, minutes, network, meters, people: 0, weight: limits.get(id) / Math.max(1, meters) ** 2})
+    }
+    paths.sort((a, b) => a.meters - b.meters)
+    if (paths.length) reachable += population
+    return {lon: point.lon, lat: point.lat, size: 500, population, paths}
+  })
+  if (cfg.strategy === 'huff') huff(cells, limits)
+  else allocate(cells, limits)
+  for (const c of cells) {
+    c.paths = c.paths.filter(p => p.people > 0)
+    c.served = 0
+    for (const r of c.paths) {
+      c.served += r.people
+      if (r.network) road += r.people
+      arrivals[r.minutes] += r.people
+      occupancy.set(r.id, (occupancy.get(r.id) || 0) + r.people)
+      delete r.edge
+    }
+    assigned += c.served
+  }
+  for (let t = 1; t < arrivals.length; t++) arrivals[t] += arrivals[t - 1]
+  const total = population * cells.length
+  return {total, assigned, unreachable: total - reachable, unassigned: total - assigned, road,
+    reachable, cells, arrivals, occupancy, additions, index,
+    p90: assigned ? arrivals.findIndex(count => count >= assigned * 0.9) : null}
+}
+
+export function frame(result, minute) {
+  return result.cells.map(({lon, lat, size, population, paths}) => {
+    const arrived = paths.reduce((n, r) => n + (r.minutes <= minute ? r.people : 0), 0)
+    return {lon, lat, size, value: population ? 1 - arrived / population : 0, population, arrived}
+  })
+}

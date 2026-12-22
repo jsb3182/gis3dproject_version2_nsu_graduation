@@ -1,37 +1,28 @@
 import { fileURLToPath, URL } from 'node:url'
-
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import vueDevTools from 'vite-plugin-vue-devtools'
-import cesium from 'vite-plugin-cesium'
+import { viteStaticCopy } from 'vite-plugin-static-copy'
 
-// https://vite.dev/config/
+// Keep Cesium out of the initial map bundle. All workers are served on our own origin.
 export default defineConfig({
+  base: process.env.PAGES_BASE || '/',
   plugins: [
     vue(),
-    vueDevTools(),
-    cesium(),
+    viteStaticCopy({
+      targets: ['index.js', 'Workers', 'Assets', 'ThirdParty', 'Widgets'].map(file => ({
+        src: 'node_modules/cesium/Build/Cesium/' + file, dest: 'cesium', rename: { stripBase: 4 }
+      }))
+    })
   ],
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url))
-    },
-  },
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
-    host: '0.0.0.0', // ✅ 외부에서도 접속 가능하게
-    port: 5173,
+    host: '127.0.0.1', port: 5173,
     proxy: {
       '/api-geoserver': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
-        secure: false,
-        rewrite: (path) => path.replace(/^\/api-geoserver/, '/geoserver')
+        target: 'http://localhost:8080', changeOrigin: true,
+        rewrite: path => path.replace(/^\/api-geoserver/, '/geoserver')
       },
-      '/api': {
-        target: 'http://localhost:8081',
-        changeOrigin: true,
-        secure: false
-      }
+      '/api': { target: 'http://localhost:8081', changeOrigin: true }
     }
   }
 })
