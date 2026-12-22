@@ -2,11 +2,25 @@
 
 > **유전 알고리즘 기반 대피소 최적 배치 및 3D WebGIS 시각화 시스템**
 
+## 대피지도 공개판
+
+[전국 대피소 검색](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/) · [지역 분석](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#analysis) · [대피 시뮬레이션](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#sim)
+
+전국 등록 시설 17,290곳을 검색하고 천안시 동남구·서북구와 아산시 시설 인근에서 모의 배정 결과를 비교한다. 실제 개방 여부와 잔여 정원은 제공하지 않는다. 재난 시에는 관계기관의 최신 안내를 확인한다.
+
+- [공개판 실행·검증·복구](문서/WebGIS-배포-운영.md) · [전처리와 GeoServer 레이어 갱신](python/README.md) · [초기 개편 계획](문서/WebGIS-개편-배포-계획안.md)
+- 작업 브랜치는 `codex/atlas-release`이며, `fronteend/fronted`에서 Node.js 24로 `npm ci --ignore-scripts`와 `npm run dev`를 차례로 실행하면 된다. 키와 DB 없이 새 지도가 열린다.
+- 기존 졸업작품 구조와 문서는 아래에 보존했다. 회원·커뮤니티·실시간 알림은 공개판에 포함하지 않는다. 실행 환경과 버전은 위의 운영 가이드를 따른다.
+
+---
+
+## 졸업작품 원본 기록
+
 <div align="center">
 
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg)]()
 [![Vue](https://img.shields.io/badge/Vue-3.5-brightgreen.svg)](https://vuejs.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.0-green.svg)](https://spring.io/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.16-green.svg)](https://spring.io/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-13%2B-blue.svg)](https://www.postgresql.org/)
 [![Cesium](https://img.shields.io/badge/Cesium.js-Latest-blue.svg)](https://cesium.com/)
 
