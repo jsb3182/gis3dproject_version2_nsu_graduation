@@ -59,7 +59,7 @@ async function fit() {
 function chooseTab(id, update = true) {
   if (!tabs.some(t => t.id === id)) id = 'map'
   if (update && location.hash !== '#' + id) history.pushState(null, '', '#' + id)
-  if (id === a.tab) { open.value = true; return }
+  if (id === a.tab) { dismiss(); open.value = true; return }
   a.playing = false
   a.minute = a.config.minutes
   hideLayers()
@@ -165,7 +165,7 @@ onUnmounted(() => {
         <div v-else-if="a.failed || (!isMap && a.simulationError)" class="empty">
           자료를 불러오지 못했습니다.<button class="secondary" @click="a.load">다시 시도</button>
         </div>
-        <SearchPanel v-else-if="isMap" @fit="fit" @locate="requestLocation" @pick="pick"/>
+        <SearchPanel v-else-if="isMap" @fit="fit" @locate="requestLocation" @pick="pick" @expand="open = true"/>
         <ResearchPanel v-else-if="a.area" @simulate="chooseTab('sim')" @info="info.showModal()"/>
         <div v-else class="empty">분석 결과를 준비하고 있습니다.</div>
       </aside>
@@ -179,7 +179,7 @@ onUnmounted(() => {
             <button :aria-pressed="a.mode === '2d'" @click="a.mode = '2d'"><MapIcon/>2D</button>
             <button :aria-pressed="a.mode === '3d'" @click="a.mode = '3d'"><Box/>3D</button>
           </div>
-          <button class="layers-btn floating" @click.stop="layers = !layers" :aria-expanded="layers"><Layers/>레이어</button>
+          <button class="layers-btn floating" aria-label="레이어" @click.stop="layers = !layers" :aria-expanded="layers"><Layers/>레이어</button>
           <div v-if="layers" class="layer-panel floating" @click.stop>
             <label class="switch-label"><input type="checkbox" v-model="a.pinsVisible">대피소 위치</label>
             <label v-if="!isMap" class="switch-label"><input type="checkbox" v-model="a.gridVisible">모의 인구 격자</label>

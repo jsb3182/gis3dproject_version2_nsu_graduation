@@ -204,7 +204,7 @@ dialog a{font-weight:600;font-size:13px}
   .sidebar:not(.expanded) .filter-row,.sidebar:not(.expanded) .find-head .row-fields,
   .sidebar:not(.expanded) .sort-line,.sidebar:not(.expanded) .site-list,.sidebar:not(.expanded) .panel-foot{display:none}
   .sidebar:not(.expanded) .research{padding:0 var(--pad);overflow:hidden}
-  .sidebar:not(.expanded) .research-note{display:none}
+  .sidebar:not(.expanded) .research>:not(.panel-title,.select-field.large:first-of-type){display:none}
   .sidebar:not(.expanded) .metric{display:none}
   .sidebar.expanded .research,.sidebar.expanded .find-head{padding-top:7px}
   .panel-title{margin-bottom:10px}
@@ -224,7 +224,7 @@ dialog a{font-weight:600;font-size:13px}
   .layers-btn{font-size:0;padding:0 13px;gap:0}
   .toolbox{right:11px;top:68px;transform:none;gap:6px}
   .toolbox button{height:39px;width:39px}
-  .toolbox button:last-child:not(.zoom button){display:none}
+  .toolbox>button:last-child{display:none}
   .detail{bottom:22px;top:auto;left:12px;right:12px;width:auto;max-width:none;max-height:54%;padding:18px}
   .detail~.timeline,.detail~.legend{display:none}
   .legend{bottom:22px;left:11px;padding:8px 12px}

@@ -34,7 +34,7 @@ export async function createGlobe(element, onView, onSelect, onCell) {
   const items = new Map()
   function go(pos) {
     lastView = pos
-    camera.lookAt(point(pos.lon, pos.lat), new C.HeadingPitchRange(0, -Math.PI / 3,
+    camera.lookAt(point(pos.lon, pos.lat), new C.HeadingPitchRange(0, -Math.PI * 0.28,
       rangeFactor(pos.lat) / 2 ** pos.zoom))
     camera.lookAtTransform(C.Matrix4.IDENTITY)
     if (input) draw(input)
@@ -43,8 +43,11 @@ export async function createGlobe(element, onView, onSelect, onCell) {
   function draw(props) {
     input = props
     if (!lastView) return
-    const rect = camera.computeViewRectangle()
-    const inBounds = p => !rect || C.Rectangle.contains(rect, C.Cartographic.fromDegrees(p.lon, p.lat))
+    const step = 360 * 42 / (256 * 2 ** lastView.zoom)
+    const latStep = step * Math.cos(lastView.lat * Math.PI / 180)
+    // 화면 전환 직후에는 이전 프레임의 투영 행렬이 남는다. 중심과 축척으로 가시 후보를 정한다.
+    const radius = Math.hypot(element.clientWidth, element.clientHeight) * step / 24
+    const inBounds = p => Math.abs(p.lon - lastView.lon) <= radius && Math.abs(p.lat - lastView.lat) <= radius
     entities.suspendEvents()
     try {
       entities.removeAll()
@@ -61,10 +64,8 @@ export async function createGlobe(element, onView, onSelect, onCell) {
       const bins = new Map(), closed = new Set(props.closedIds)
       if (props.showShelters) for (const s of props.shelters) {
         if (!inBounds(s)) continue
-        const xy = scene.cartesianToCanvasCoordinates(point(s.lon, s.lat))
-        if (!xy) continue
         const key = s.id === props.selectedId || s.virtual ? s.id :
-          Math.round(xy.x / 40) + ':' + Math.round(xy.y / 40)
+          Math.round(s.lon / step) + ':' + Math.round(s.lat / latStep)
         if (!bins.has(key)) bins.set(key, [])
         bins.get(key).push(s)
       }
@@ -72,17 +73,18 @@ export async function createGlobe(element, onView, onSelect, onCell) {
         const s = group[0], selected = s.id === props.selectedId
         const multi = group.length > 1
         const c = color(s.virtual ? '#ae5700' : closed.has(s.id) ? '#6b7280' : selected ? '#09234a' : '#1855d8')
-        const height = multi || !s.capacity ? 0 : Math.min(200, Math.sqrt(s.capacity) * 1.3)
+        const height = multi || !s.capacity ? 0 : Math.min(320, Math.sqrt(s.capacity) * 2.5)
         const entity = entities.add({
           position: point(s.lon, s.lat, height || 1),
-          point: {pixelSize: multi ? 31 : selected ? 26 : 17, color: c, outlineColor: C.Color.WHITE,
+          point: multi ? undefined : {pixelSize: selected ? 22 : 14, color: c, outlineColor: C.Color.WHITE,
             outlineWidth: 2.5, disableDepthTestDistance: Number.POSITIVE_INFINITY},
           label: multi || selected ? {text: multi ? String(group.length) : s.name,
-            font: 'bold 13px sans-serif', showBackground: !multi,
+            font: 'bold 14px sans-serif', showBackground: true, backgroundColor: c,
+            backgroundPadding: new C.Cartesian2(8, 6), horizontalOrigin: C.HorizontalOrigin.CENTER,
             pixelOffset: new C.Cartesian2(0, multi ? 0 : -30),
             disableDepthTestDistance: Number.POSITIVE_INFINITY} : undefined,
           polyline: height ? {positions: [point(s.lon, s.lat), point(s.lon, s.lat, height)],
-            width: selected ? 7 : 4, material: c.withAlpha(0.85)} : undefined
+            arcType: C.ArcType.NONE, width: selected ? 10 : 6, material: c.withAlpha(0.82)} : undefined
         })
         items.set(entity.id, {group})
       }

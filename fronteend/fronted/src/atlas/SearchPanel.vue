@@ -5,7 +5,7 @@ import { useAtlas } from './store.js'
 import { km, num, ground } from './locations.js'
 
 const state = useAtlas()
-const emit = defineEmits(['fit', 'locate', 'pick'])
+const emit = defineEmits(['fit', 'locate', 'pick', 'expand'])
 const limit = ref(25)
 const list = ref()
 watch(() => state.filtered, () => {
@@ -29,7 +29,7 @@ function clear() {
       <button class="link-btn" @click="emit('locate')"><LocateFixed :size="16"/>내 위치</button>
     </div>
     <form class="search-field" @submit.prevent="search">
-      <input v-model="state.query" aria-label="시설명 또는 주소 검색" placeholder="시설명 또는 주소 검색" @input="state.selectedId = null">
+      <input v-model="state.query" aria-label="시설명 또는 주소 검색" placeholder="시설명 또는 주소 검색" @focus="emit('expand')" @input="state.selectedId = null">
       <button v-if="state.query" type="button" class="muted icon-btn" aria-label="검색어 지우기" @click="state.query = ''; search()"><X :size="16"/></button>
       <button type="submit" aria-label="검색한 시설 지도에 표시"><Search :size="21"/></button>
     </form>
