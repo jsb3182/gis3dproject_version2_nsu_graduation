@@ -35,6 +35,9 @@ public class SecurityConfig {
         // 세션 로그인과 로그아웃도 Spring 기본 CSRF 보호를 사용한다.
         return http.cors(c -> c.configurationSource(source))
                 .authorizeHttpRequests(auth -> auth
+                    .requestMatchers(HttpMethod.GET, "/", "/index.html", "/shelter.svg",
+                            "/assets/**", "/cesium/**", "/data/shelters.json", "/data/simulation.json",
+                            "/data/network/**", "/data/WMTSCapabilities.xml").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/shelters/near", "/api/disaster",
                             "/api/members/session", "/api/members/csrf", "/api/posts", "/api/posts/*").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/members/signup").permitAll()
