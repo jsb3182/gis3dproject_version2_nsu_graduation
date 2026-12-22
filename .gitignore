@@ -21,6 +21,7 @@ Thumbs.db
 *.sql
 !**/src/main/resources/schema/*.sql
 !db/migrations/*.sql
+!db/tests/atlas_board.sql
 db/tb_post.csv
 문서/*.jpg
 문서/*.png
