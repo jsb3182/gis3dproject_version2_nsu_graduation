@@ -1,0 +1,23 @@
+# 기존 PostGIS와 분리. python -m webgis.geoserver로 전용 레이어를 먼저 준비한다.
+name: atlas-tiles
+services:
+  geoserver:
+    image: docker.osgeo.org/geoserver:3.0.3@sha256:eeae96c4d1d38602bdfe1b97b4a1511564d9666b35a8e254a01da468ea0cd988
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18087:8080"
+    environment:
+      SKIP_DEMO_DATA: "true"
+      GEOSERVER_ADMIN_PASSWORD: ${GEOSERVER_ADMIN_PASSWORD:?Set GEOSERVER_ADMIN_PASSWORD}
+      GEOSERVER_DATA_DIR: /opt/geoserver_data
+      JAVA_OPTS: "-Xms192m -Xmx768m -Djava.awt.headless=true"
+    volumes:
+      - type: bind
+        source: ${ATLAS_TILE_DATA:-./private/tiles}
+        target: /opt/geoserver_data
+        bind:
+          create_host_path: false
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"

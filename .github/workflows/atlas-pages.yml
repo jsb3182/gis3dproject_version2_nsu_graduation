@@ -4,6 +4,9 @@ on:
     branches: [codex/atlas-release]
     paths:
       - 'fronteend/fronted/**'
+      - 'backend/gisgraduation_version2_backend/docker-compose.tiles.yml'
+      - 'python/webgis/**'
+      - 'python/requirements.txt'
       - '.github/workflows/atlas-pages.yml'
   workflow_dispatch:
 
@@ -25,7 +28,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          sparse-checkout: fronteend/fronted
+          sparse-checkout: |
+            fronteend/fronted
+            python
+            backend/gisgraduation_version2_backend
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
@@ -33,6 +39,34 @@ jobs:
           cache-dependency-path: fronteend/fronted/package-lock.json
       - run: npm ci --ignore-scripts --no-fund
       - run: npm test
+      - name: 공개 격자로 GeoServer를 실행해 WMTS 타일 생성
+        working-directory: python
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gdal-bin
+          python -m pip install --disable-pip-version-check --only-binary=:all: -q -r requirements.txt
+          export ATLAS_TILE_DATA="$RUNNER_TEMP/atlas-tiles"
+          python -m webgis.geoserver --output "$ATLAS_TILE_DATA"
+          export GEOSERVER_ADMIN_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$GEOSERVER_ADMIN_PASSWORD"
+          export COMPOSE_FILE=../backend/gisgraduation_version2_backend/docker-compose.tiles.yml
+          trap 'docker compose down --timeout 8' EXIT
+          docker compose up -d --quiet-pull
+          ready=false
+          for attempt in {1..60}; do
+            if curl -fs --max-time 5 'http://127.0.0.1:18087/geoserver/gwc/service/wmts?SERVICE=WMTS&REQUEST=GetCapabilities&VERSION=1.0.0' -o "$RUNNER_TEMP/wmts.xml" && grep -q 'atlas:network' "$RUNNER_TEMP/wmts.xml"; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != true ]]; then
+            echo "::error::GeoServer에서 atlas:network 레이어가 준비되지 않았습니다."
+            exit 1
+          fi
+          python -m webgis.tiles --port 18087
       - name: 공개 게시판 연결과 지도 빌드 확인
         run: |
           node scripts/check-community.mjs
