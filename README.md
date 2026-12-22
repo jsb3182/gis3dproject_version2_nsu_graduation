@@ -10,7 +10,8 @@
 
 - [공개판 실행·검증·복구](문서/WebGIS-배포-운영.md) · [전처리와 GeoServer 레이어 갱신](python/README.md) · [초기 개편 계획](문서/WebGIS-개편-배포-계획안.md)
 - 작업 브랜치는 `codex/atlas-release`이며, `fronteend/fronted`에서 Node.js 24로 `npm ci --ignore-scripts`와 `npm run dev`를 차례로 실행하면 된다. 키와 DB 없이 새 지도가 열린다.
-- 기존 졸업작품 구조와 문서는 아래에 보존했다. 회원·커뮤니티·실시간 알림은 공개판에 포함하지 않는다. 실행 환경과 버전은 위의 운영 가이드를 따른다.
+- [회원·게시판 실행 및 Supabase 연결](문서/WebGIS-회원-배포.md) 가이드에 따라 Windows에서 `backend/gisgraduation_version2_backend/Start-Atlas.ps1`을 실행하면 [로컬 회원가입](http://127.0.0.1:8092/#signup)과 [게시판](http://127.0.0.1:8092/#board)을 사용할 수 있다. 공개판은 Supabase 설정과 연결 검증을 통과한 빌드에서 회원 메뉴를 표시한다.
+- GitHub Actions가 GeoServer에서 생성한 거리 계산 근거 레이어를 [WMTS로 공개한다](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml). 아래 졸업작품 원본 기록과 현재 운영 환경에는 차이가 있다. 실시간 알림은 제공하지 않는다.
 
 ---
 

@@ -26,7 +26,31 @@ GDAL의 ogr2ogr이 설치된 환경에서 아래 명령으로 이미 공개된 s
 
 Compose를 쓸 때는 GeoServer의 /opt/atlas/coverage.gpkg에서 읽을 수 있다. 이 전용 폴더에는 지도에 쓸 자료만 둔다. 공개용 JSON에는 영향이 없다.
 
-## GeoServer에서 웹 레이어 갱신
+## 공개 WMTS 사용과 자동 갱신
+
+[WMTS 연결 문서](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml)를 REST 방식 WMTS 클라이언트에서 연다. 레이어는 `atlas:network`, 좌표계는 EPSG:3857, 확대 단계는 3~13이다. [GDAL WMTS 드라이버](https://gdal.org/en/stable/drivers/raster/wmts.html)로 연결을 검사할 수 있다.
+
+    gdalinfo "WMTS:https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml,layer=atlas:network,tilematrix=10" -checksum
+
+QGIS에서 XYZ Tiles 연결을 사용할 때는 아래 주소와 확대 범위를 지정하고 천안·아산으로 이동한다. 이 지역의 분석 범위에만 타일이 있다. 파랑은 도로망 근사, 주황은 직선거리 보정을 뜻한다.
+
+    https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/network/{z}/{x}/{y}.png
+
+[Pages 워크플로](../.github/workflows/atlas-pages.yml)가 공개 격자를 GeoPackage로 바꾸고 전용 GeoServer와 GeoWebCache를 띄운다. WMTS를 통해 PNG 111개를 생성하고 서버를 종료한다. 프론트 빌드는 분석 파일 해시, 타일 범위·형식을 검증해 연결 문서를 만든다. GitHub Pages에 게시한 결과는 작업 PC나 컨테이너가 꺼져도 이용할 수 있다. 동적 WMS·WFS 요청, 실시간 도형 편집과 GeoServer 관리 화면은 공개하지 않는다.
+
+## 독립 GeoServer 실행
+
+Docker Compose와 GDAL이 있는 PC 또는 별도로 확보한 가상 서버에서 실행할 수 있다. Python 폴더에서 아래 명령으로 새 데이터 디렉터리를 준비한다.
+
+    python -m webgis.geoserver
+    cd ../backend/gisgraduation_version2_backend
+    docker compose -f docker-compose.tiles.yml up -d
+
+시작 전에 `GEOSERVER_ADMIN_PASSWORD`를 호스트의 비공개 환경 변수로 설정한다. `private/tiles` 폴더가 이미 준비돼 있으면 첫 번째 명령을 건너뛴다. 원본은 덮어쓰지 않는다. 갱신 시 `--output`으로 새 디렉터리를 지정하고 `ATLAS_TILE_DATA`에 새 절대 경로를 설정한다. 컨테이너는 `127.0.0.1:18087`에서만 수신하며 `restart: unless-stopped` 정책을 사용한다.
+
+로컬 검증은 [GeoWebCache WMTS 정보](http://127.0.0.1:18087/geoserver/gwc/service/wmts?SERVICE=WMTS&REQUEST=GetCapabilities&VERSION=1.0.0)를 조회한다. Python 폴더에서 `python -m webgis.tiles --port 18087`로 타일을 갱신할 수 있다. 종료는 백엔드 폴더에서 `docker compose -f docker-compose.tiles.yml down`을 실행한다. 외부 실시간 운영에는 계속 가동할 서버와 HTTPS 구성이 필요하다. 관리 화면, REST 관리 API와 DB 포트는 비공개로 두고 필요한 지도 요청만 제한하여 제공한다.
+
+## 기존 GeoServer에서 수동으로 웹 레이어 갱신
 
 1. 로컬 GeoServer에서 atlas 작업공간을 만들고 GeoPackage의 coverage 테이블을 network라는 이름으로 발행한다. 좌표계는 EPSG:4326이다. 레이어에 webgis/network.sld를 기본 스타일로 적용한다.
 2. [GeoWebCache 격자 설정](https://docs.geoserver.org/main/en/user/geowebcache/webadmin/gridsets/)에서 EPSG:900913, 256px, PNG를 사용한다. 자료나 스타일을 갱신하면 해당 레이어의 이전 캐시를 무효화하고 미리보기에서 파란색과 주황색을 점검한다.

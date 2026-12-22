@@ -10,6 +10,7 @@
 2. **지역 분석**에서는 같은 시간·속도·기본 인구·이동 지수 적용 주차·배정 방식으로 세 권역을 비교한다. 시간 안에 갈 수 있어도 정원 때문에 배정되지 않은 인원을 따로 표시한다.
 3. **시뮬레이션**에서 시설 한 곳의 폐쇄와 가상 후보지 세 곳 추가를 조합한다. 기준안은 같은 수요와 시간 조건에서 폐쇄와 추가를 적용하지 않은 결과다. 재생 막대는 분별 누적 도착을, 상단 지표는 마지막 분의 배정을 표시한다. CSV 파일에는 실험 조건과 누적 인원이 들어간다.
 4. **레이어 → 거리 계산 근거**를 켜면 세 권역 전체의 기준 시설 중 격자에서 이동 비용이 가장 낮은 시설까지 어떤 자료를 썼는지 표시한다. 파랑은 도로망 근사, 주황은 직선거리 보정이다. 시설 폐쇄나 추가에 따라 바뀌는 모의 인구 격자와 구별해 해석한다.
+5. **게시판**은 비회원도 열람·검색할 수 있다. 회원은 글을 등록하고 자기 글을 수정·삭제할 수 있다. [연결한 회원 서버](WebGIS-회원-배포.md)에 따라 이메일 또는 아이디로 로그인한다.
 
 ## 분석에 쓴 자료와 가정
 
@@ -40,17 +41,17 @@ npm run preview
 ```
 
 - `npm run dev`로 개발 서버를 연다. Pages와 동일한 하위 경로를 시험할 때는 PowerShell에서 `$env:PAGES_BASE='/gis3dproject_version2_nsu_graduation/'`를 먼저 설정하고 빌드와 미리보기를 실행한다.
-- `codex/atlas-release`에 프론트 또는 [배포 워크플로](../.github/workflows/atlas-pages.yml) 변경을 푸시하면 테스트와 빌드 검사 후 `dist`만 게시한다. 문서만 수정하면 재배포하지 않는다. `main`과 `desktop`은 이 배포의 대상이 아니다.
+- `codex/atlas-release`에 프론트, Python 레이어 도구·의존성, 타일 Compose 또는 [배포 워크플로](../.github/workflows/atlas-pages.yml) 변경을 푸시하면 테스트와 빌드 검사 후 `dist`만 게시한다. 문서만 수정하면 재배포하지 않는다. `main`과 `desktop`은 이 배포의 대상이 아니다.
 - GeoServer에서 미리 만든 WMTS 타일 111개와 공개 JSON을 같은 사이트에서 제공한다. [공간 데이터 생성 절차](../python/README.md)에 따라 레이어를 갱신한다. OpenStreetMap 배경지도는 브라우저가 요청하며, 표시 범위는 외부 지도 서버에 전달된다. [타일 이용 정책](https://operations.osmfoundation.org/policies/tiles/)과 [GitHub Pages 한도](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)를 점검한다. 무료 호스팅은 무중단 운영을 보장하지 않는다.
 - 브라우저로 공개 주소의 `#analysis`와 `#sim`에 직접 들어가 새로고침, 레이어 전환, 후보 추가, 폐쇄 및 재생을 확인한다. 예를 들어 서북구에서 초기 조건으로 연합아파트 지하주차장 1층을 닫으면 배정이 35,420명에서 34,500명으로 줄고 후보 3곳을 더하면 40,020명이 된다. 이는 현재 데이터의 회귀 테스트 사례다.
 
 ## 서버 구성과 보안
 
-공개 사이트는 로그인·게시판·실시간 알림에 연결하지 않는다. Supabase와 공개 Spring 서버는 필요하지 않다. 로컬 백엔드와 GeoServer는 별도 검증용이다.
+GitHub Pages는 지도와 [WMTS 연결 문서](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml)를 제공한다. 배포할 때마다 격리된 GeoServer가 공개 분석 자료로 타일을 렌더링하고 종료된다. 회원·게시판은 공개판에서 Supabase Auth와 RPC에 연결할 수 있고 로컬에서는 Spring 세션과 PostgreSQL을 사용한다. [가입·인증 설정 및 데이터 분리](WebGIS-회원-배포.md)를 확인한다.
 
 - `backend/gisgraduation_version2_backend`에서 JDK 17로 `.\mvnw.cmd test`를 실행한다. H2 기반 보안 테스트와 실제 PostGIS 연결 시험은 별도로 진행한다.
 - 로컬 Compose에 필요한 설정은 `.env.example`에 있다. 기존 `.env`를 덮어쓰지 말고 별도의 비공개 환경 파일에 새 DB 비밀번호, 제한 계정, GeoServer 관리 비밀번호와 지원 중인 이미지 태그를 지정한다. `docker compose --env-file .env.local config --quiet`로 점검한 뒤 `docker compose --env-file .env.local up -d db geoserver`로 두 서비스만 실행할 수 있다. 포트는 루프백의 DB 5432, GeoServer 8080, Spring 8081이다.
-- 새 DB에는 서비스용 역할과 테이블이 자동으로 준비되지 않는다. 정제된 스키마와 최소 권한을 확인하고 `.\mvnw.cmd package`로 jar를 만든 뒤 백엔드를 실행한다. 기존 회원 자료와 SQL 백업을 통째로 넣지 않는다. 이전 화면의 인증 요청도 세션과 CSRF 규칙에 맞춰야 한다.
+- Windows의 `Start-Atlas.ps1`은 역할과 회원·게시판 테이블을 별도로 준비한다. 직접 Compose를 구성할 때는 [Spring 설치용 스키마](../backend/gisgraduation_version2_backend/src/main/resources/schema/community.sql)와 최소 권한을 확인하고 `.\mvnw.cmd package`로 jar를 만든다. 기존 회원 자료와 SQL 백업을 통째로 넣지 않는다.
 - 과거 커밋이나 다른 브랜치에 있던 비밀번호·API 키는 해당 발급처에서 [폐기·재발급](https://docs.github.com/en/code-security/tutorials/remediate-leaked-secrets/remediating-a-leaked-secret)한다. 이 브랜치의 설정 정리만으로 기존 자격 증명이 무효화되지는 않는다. `VITE_` 변수에는 비밀값을 넣지 않는다. 백업·로그·서버 설정·원본 통계는 로컬에서만 관리한다.
 
 ## 복구
