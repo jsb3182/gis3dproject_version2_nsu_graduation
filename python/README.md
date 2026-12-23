@@ -36,7 +36,7 @@ QGIS에서 XYZ Tiles 연결을 사용할 때는 아래 주소와 확대 범위�
 
     https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/network/{z}/{x}/{y}.png
 
-[Pages 워크플로](../.github/workflows/atlas-pages.yml)가 공개 격자를 GeoPackage로 바꾸고 전용 GeoServer와 GeoWebCache를 띄운다. WMTS를 통해 PNG 111개를 생성하고 서버를 종료한다. 프론트 빌드는 분석 파일 해시, 타일 범위·형식을 검증해 연결 문서를 만든다. GitHub Pages에 게시한 결과는 작업 PC나 컨테이너가 꺼져도 이용할 수 있다. 동적 WMS·WFS 요청, 실시간 도형 편집과 GeoServer 관리 화면은 공개하지 않는다.
+[Pages 워크플로](../.github/workflows/atlas-pages.yml)는 공개 격자, Python 생성 코드와 스타일, 의존성, 컨테이너 구성, WMTS 문서 생성 코드, 타일과 범위의 SHA-256 값을 `python/webgis/tiles.sha256`과 대조한다. 일치하면 기존 타일을 재사용한다. 값이 다르거나 수동으로 워크플로를 실행하면 공개 격자를 GeoPackage로 바꾸고 전용 GeoServer와 GeoWebCache를 띄운다. WMTS를 통해 PNG 111개를 생성하고 서버를 종료한다. 프론트 빌드는 분석 파일 해시, 타일 범위·형식을 검증해 연결 문서를 만든다. GitHub Pages에 게시한 결과는 작업 PC나 컨테이너가 꺼져도 이용할 수 있다. 동적 WMS·WFS 요청, 실시간 도형 편집과 GeoServer 관리 화면은 공개하지 않는다.
 
 ## 독립 GeoServer 실행
 
@@ -59,4 +59,4 @@ Docker Compose와 GDAL이 있는 PC 또는 별도로 확보한 가상 서버에�
     python -m webgis.tiles --port 8080
 
 4. 변환기는 127.0.0.1의 /geoserver/gwc/service/wmts에서 atlas:network 레이어만 요청한다. 단계 3~13의 타일을 모두 받은 다음 public/data/network에 기록하고 src/atlas/map/network.json에 표시 범위와 분석 데이터의 체크섬을 남긴다. 배경지도는 포함하지 않는다.
-5. 프론트엔드의 npm test와 npm run build로 분석 자료, 체크섬, 타일 경로, 크기를 점검한다. 영역이 바뀌면 사용하지 않는 타일을 검토하고 분석 JSON·타일·범위 설정을 같이 커밋한다. 기존 공개 데이터만으로 개발할 때는 GeoServer가 필요 없다.
+5. 프론트엔드의 npm test와 npm run build로 분석 자료, 체크섬, 타일 경로, 크기를 점검한다. 영역이 바뀌면 사용하지 않는 타일을 검토하고 분석 JSON·타일·범위 설정과 `webgis.tiles`가 기록한 `webgis/tiles.sha256`을 같이 커밋한다. 기존 공개 데이터만으로 개발할 때는 GeoServer가 필요 없다.

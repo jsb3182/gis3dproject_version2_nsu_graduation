@@ -41,7 +41,19 @@ jobs:
           cache-dependency-path: fronteend/fronted/package-lock.json
       - run: npm ci --ignore-scripts --no-fund
       - run: npm test
+      - name: 공개 격자·스타일·GeoServer 구성과 타일 전체 대조
+        id: wmts
+        working-directory: python
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode="$(python -m webgis.tile_fingerprint)"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then mode=render; fi
+          [[ "$mode" == render || "$mode" == reuse ]]
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "WMTS $mode"
       - name: 공개 격자로 GeoServer를 실행해 WMTS 타일 생성
+        if: steps.wmts.outputs.mode == 'render'
         working-directory: python
         shell: bash
         run: |
@@ -73,13 +85,16 @@ jobs:
         run: |
           node scripts/check-community.mjs
           npm run build
-          gdalinfo -nomd dist/data/WMTSCapabilities.xml > "$RUNNER_TEMP/wmts-info.txt"
-          grep -q 'Driver: WMTS/' "$RUNNER_TEMP/wmts-info.txt"
         env:
           PAGES_BASE: /${{ github.event.repository.name }}/
           VITE_ATLAS_SUPABASE_URL: ${{ vars.ATLAS_SUPABASE_URL }}
           VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY: ${{ vars.ATLAS_SUPABASE_PUBLISHABLE_KEY }}
           VITE_ATLAS_VWORLD: ${{ vars.ATLAS_VWORLD_ENABLED }}
+      - name: 새로 생성한 WMTS 연결 문서의 GDAL 호환성 확인
+        if: steps.wmts.outputs.mode == 'render'
+        run: |
+          gdalinfo -nomd dist/data/WMTSCapabilities.xml > "$RUNNER_TEMP/wmts-info.txt"
+          grep -q 'Driver: WMTS/' "$RUNNER_TEMP/wmts-info.txt"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: fronteend/fronted/dist

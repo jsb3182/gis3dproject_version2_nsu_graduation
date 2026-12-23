@@ -54,7 +54,7 @@ npm run preview
 
 ## 서버 구성과 보안
 
-GitHub Pages는 지도와 [WMTS 연결 문서](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml)를 제공한다. 배포할 때마다 격리된 GeoServer가 공개 분석 자료로 타일을 렌더링하고 종료된다. 회원·게시판은 공개판에서 별도 프로젝트 `shelter-atlas`의 Supabase Auth와 RPC를 사용하고 로컬에서는 Spring 세션과 PostgreSQL을 사용한다. [가입·인증 설정 및 데이터 분리](WebGIS-회원-배포.md)를 확인한다.
+GitHub Pages는 지도와 [WMTS 연결 문서](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml)를 제공한다. 분석 입력이나 생성 코드·타일이 달라지면 격리된 GeoServer가 타일을 렌더링하고 종료된다. 변경이 없으면 [체크섬](../python/webgis/tile_fingerprint.py)을 대조한 타일을 사용한다. 수동 실행하면 타일을 다시 만들고 GDAL로 연결 문서를 검사한다. 회원·게시판은 공개판에서 별도 프로젝트 `shelter-atlas`의 Supabase Auth와 RPC를 사용하고 로컬에서는 Spring 세션과 PostgreSQL을 사용한다. [가입·인증 설정 및 데이터 분리](WebGIS-회원-배포.md)를 확인한다.
 
 - `backend/gisgraduation_version2_backend`에서 JDK 17로 `.\mvnw.cmd test`를 실행한다. H2 기반 보안 테스트와 실제 PostGIS 연결 시험은 별도로 진행한다.
 - 로컬 Compose에 필요한 설정은 `.env.example`에 있다. 기존 `.env`를 덮어쓰지 말고 별도의 비공개 환경 파일에 새 DB 비밀번호, 제한 계정, GeoServer 관리 비밀번호와 지원 중인 이미지 태그를 지정한다. `docker compose --env-file .env.local config --quiet`로 점검한 뒤 `docker compose --env-file .env.local up -d db geoserver`로 두 서비스만 실행할 수 있다. 포트는 루프백의 DB 5432, GeoServer 8080, Spring 8081이다.

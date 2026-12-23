@@ -1,4 +1,5 @@
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import json
 import unittest
 
@@ -7,9 +8,26 @@ from webgis.prepare import LOCAL, distances
 from webgis.geopackage import features
 from webgis.optimize import search
 from webgis.mobility import indices
+from webgis.tile_fingerprint import fingerprint
 
 
 class CoverageTest(unittest.TestCase):
+    def test_tile_fingerprint(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            style, tile = root / "network.sld", root / "1.png"
+            style.write_bytes(b"layer\r\n")
+            tile.write_bytes(b"png\r\n")
+            expected = fingerprint([style, tile], root)
+            style.write_bytes(b"layer\n")
+            self.assertEqual(fingerprint([tile, style], root), expected)
+            tile.write_bytes(b"png\n")
+            self.assertNotEqual(fingerprint([style, tile], root), expected)
+            tile.write_bytes(b"png\r\n")
+            style.write_bytes(b"changed")
+            self.assertNotEqual(fingerprint([style, tile], root), expected)
+            self.assertNotEqual(fingerprint([style], root), expected)
+
     def test_coverage_layer(self):
         data = json.loads((PUBLIC / "simulation.json").read_text("utf-8"))
         polygons = list(features(data))

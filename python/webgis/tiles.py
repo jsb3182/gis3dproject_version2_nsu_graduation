@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 
 from .geopackage import features
 from .shelters import PUBLIC, write_json
+from .tile_fingerprint import STAMP, files, fingerprint
 
 CONFIG = PUBLIC.parent.parent / "src" / "atlas" / "map" / "network.json"
 
@@ -61,6 +62,7 @@ def render(port):
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_bytes((Path(temp) / f"{z}-{col}-{row}").read_bytes())
     write_json(CONFIG, config)
+    STAMP.write_text(fingerprint(files()) + "\n", encoding="ascii")
     print(len(keys), "개 WMTS 타일 검증 완료")
 
 
