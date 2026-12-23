@@ -54,7 +54,7 @@ npm run preview
 
 ## 서버 구성과 보안
 
-[별도 GeoServer 설치와 연결](WebGIS-상시-GeoServer.md)을 마치고 `ATLAS_GEOSERVER_ORIGIN`을 설정하면 거리 계산 근거를 WMS로 요청한다. 주소를 비우거나 서버 요청에 실패하면 정적 WMTS를 사용한다. 가입 인증 메일은 [전용 SMTP 절차](WebGIS-회원-배포.md#무료-smtp-연결)로 관리한다.
+[별도 GeoServer 설치와 연결](WebGIS-상시-GeoServer.md)을 마치고 `ATLAS_GEOSERVER_ORIGIN`을 설정하면 거리 계산 근거를 WMS로 요청한다. 주소를 비우거나 서버 요청에 실패하면 정적 WMTS를 사용한다. 공개판은 가입 직후 로그인된다. [회원·게시판 점검](WebGIS-회원-배포.md#공개판-점검)에서 확인 절차를 안내한다.
 
 GitHub Pages는 지도와 [WMTS 연결 문서](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml)를 제공한다. 분석 입력이나 생성 코드·타일이 달라지면 격리된 GeoServer가 타일을 렌더링하고 종료된다. 변경이 없으면 [체크섬](../python/webgis/tile_fingerprint.py)을 대조한 타일을 사용한다. 수동 실행하면 타일을 다시 만들고 GDAL로 연결 문서를 검사한다. 회원·게시판은 공개판에서 별도 프로젝트 `shelter-atlas`의 Supabase Auth와 RPC를 사용하고 로컬에서는 Spring 세션과 PostgreSQL을 사용한다. [가입·인증 설정 및 데이터 분리](WebGIS-회원-배포.md)를 확인한다.
 
