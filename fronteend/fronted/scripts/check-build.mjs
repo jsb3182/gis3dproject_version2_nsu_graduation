@@ -43,10 +43,16 @@ for (const path of readdirSync('dist', {recursive: true})) {
   const info = statSync(file)
   if (!info.isFile()) continue
   total += info.size
-  assert.doesNotMatch(path, /(?:^|[\\/])(?:\.env|node_modules|\.git)|\.(?:py|log|sql|csv|xlsx|zip|pem|map)$/i)
+  assert.doesNotMatch(path, /(?:^|[\\/])(?:\.env|node_modules|\.git|\.temp|\.branches|\.tmp|private[\\/])|\.(?:py|log|sql|csv|xlsx|zip|pem|map|dpapi|key|p12|pfx|dump)$/i)
+  if (/\.(?:m?js|json|html|xml|css)$/i.test(path)) {
+    const content = readFileSync(file, 'utf8')
+    if (/eyJ[\w-]{8,}\.[\w-]+\.[\w-]+|sb_secret_[\w-]{10,}|sbp_[\w-]{20,}|(?:xkeysib|xsmtpsib)-[\w-]{12,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY/.test(content)) {
+      throw new Error('배포 파일에서 토큰 또는 비밀 키를 발견했습니다. ' + path)
+    }
+  }
   if (path.startsWith('assets') && path.endsWith('.js')) {
     const content = readFileSync(file, 'utf8')
-    if (/eyJ[a-zA-Z0-9_-]{18,}\.|sb_secret_[\w-]{10,}|sbp_[a-z0-9]{30,}|jdbc:postgresql|serviceKey=|localhost:808|api\.vworld\.kr\/req\/wmts|[A-F0-9]{8}(?:-[A-F0-9]{4}){3}-[A-F0-9]{12}/.test(content)) {
+    if (/jdbc:postgresql|serviceKey=|localhost:808|api\.vworld\.kr\/req\/wmts|[A-F0-9]{8}(?:-[A-F0-9]{4}){3}-[A-F0-9]{12}/.test(content)) {
       throw new Error('배포할 수 없는 서버 설정을 발견했습니다. ' + path)
     }
   }

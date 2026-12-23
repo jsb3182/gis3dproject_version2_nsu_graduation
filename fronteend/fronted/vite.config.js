@@ -19,7 +19,11 @@ export default defineConfig({
     vue(),
     viteStaticCopy({
       targets: ['index.js', 'Workers', 'Assets', 'ThirdParty', 'Widgets'].map(file => ({
-        src: 'node_modules/cesium/Build/Cesium/' + file, dest: 'cesium', rename: { stripBase: 4 }
+        src: 'node_modules/cesium/Build/Cesium/' + file, dest: 'cesium', rename: { stripBase: 4 },
+        // 브이월드와 OSM만 사용한다. Cesium 배포본에서 Ion 기본 토큰을 초기화하는 문자열만 비운다.
+        transform: file === 'index.js' ? source => source.replace(
+          /([\w$]+)="eyJ[\w-]+\.[\w-]+\.[\w-]+"(?=,[\w$]+=\{\};[\w$]+\.defaultAccessToken=\1;)/, '$1=""'
+        ) : undefined
       }))
     })
   ],

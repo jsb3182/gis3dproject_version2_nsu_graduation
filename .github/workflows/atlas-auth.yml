@@ -3,6 +3,8 @@ on:
   push:
     branches: [codex/atlas-release]
     paths:
+      - '.gitignore'
+      - 'supabase/smtp/.gitignore'
       - 'supabase/config.toml'
       - 'fronteend/fronted/scripts/probe.mjs'
       - 'fronteend/fronted/scripts/check-signup.mjs'
@@ -26,6 +28,17 @@ jobs:
             supabase
             db/migrations
             fronteend/fronted
+      - name: Supabase 임시 경로의 제외 규칙과 추적 파일 검사
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in supabase/{.temp,.branches} supabase/smtp/supabase/{.temp,.branches}; do
+            git check-ignore -q -- "$dir/check"
+            if [[ -n "$(git ls-files -- "$dir/")" ]]; then
+              echo "::error::Supabase 임시 경로가 Git에 등록되어 있습니다."
+              exit 1
+            fi
+          done
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
