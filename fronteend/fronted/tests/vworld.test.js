@@ -12,6 +12,10 @@ const req = (path=tile,method='GET') => new Request(endpoint+path,{method,header
 
 test('브이월드 좌표 변환과 국내 지도 범위, 레이어 및 원본 키 비노출',async () => {
   assert.equal(parseTile('/atlas-vworld/Base/10/873/398').format,'png')
+  for (const layer of ['Base','Satellite','Hybrid']) {
+    assert.equal(parseTile('/atlas-vworld/'+layer+'/5/27/12'),null)
+    assert.equal(parseTile('/atlas-vworld/'+layer+'/6/54/24').z,6)
+  }
   assert.equal(parseTile('/atlas-vworld/Hybrid/10/873/398').format,'png')
   const r = await serveTile(req(tile+'?forceFunctionRegion=ap-northeast-2'),key,origin,async (url,options) => {
     assert.equal(url, 'https://api.vworld.kr/req/wmts/1.0.0/'+key+'/Satellite/10/398/873.jpeg')
@@ -48,6 +52,9 @@ test('2D와 3D는 같은 프록시와 위성·지명 순서를 사용한다', ()
   assert.throws(()=>tileBase({VITE_ATLAS_VWORLD:'true',VITE_ATLAS_SUPABASE_URL:'http://example.org'}))
   const base=tileBase({VITE_ATLAS_VWORLD:'true',VITE_ATLAS_SUPABASE_URL:'https://'+'x'.repeat(20)+'.supabase.co'})
   assert.deepEqual(mapSources('osm',base),[])
+  for (const name of ['street','aerial']) {
+    for (const source of mapSources(name,base)) assert.equal(source.minZoom,6)
+  }
   assert.deepEqual(mapSources('aerial',base).map(t=>t.layer),['Satellite','Hybrid'])
   assert.equal(mapSources('street',base)[0].url,base+'/Base/{z}/{x}/{y}?forceFunctionRegion=ap-northeast-2')
 })

@@ -18,18 +18,21 @@ if (backend === 'supabase') {
     const origin = 'https://' + (process.env.GITHUB_REPOSITORY_OWNER || 'jsb3182') + '.github.io'
     for (const name of ['street','aerial']) {
       for (const source of mapSources(name, tiles)) {
-        const response = await fetch(source.url.replace('{z}/{x}/{y}', '10/873/398'), {
-          headers:{Origin:origin}, signal:AbortSignal.timeout(17000), redirect:'error'
-        })
-        if (!response.ok || response.headers.get('x-sb-edge-region') !== 'ap-northeast-2' ||
-            response.headers.get('access-control-allow-origin') !== origin ||
-            response.headers.get('content-type') !== (source.layer === 'Satellite' ? 'image/jpeg' : 'image/png')) {
-          throw new Error('브이월드 ' + source.layer + ' 배포 사전 검사 실패 ' + response.status + ' (' + response.headers.get('x-sb-edge-region') + ')')
+        // Cesium이 시작할 때 쓰는 최저 단계와 상세 단계의 응답을 모두 검증한다.
+        for (const xyz of [source.minZoom + '/54/24','10/873/398']) {
+          const response = await fetch(source.url.replace('{z}/{x}/{y}', xyz), {
+            headers:{Origin:origin}, signal:AbortSignal.timeout(17000), redirect:'error'
+          })
+          if (!response.ok || response.headers.get('x-sb-edge-region') !== 'ap-northeast-2' ||
+              response.headers.get('access-control-allow-origin') !== origin ||
+              response.headers.get('content-type') !== (source.layer === 'Satellite' ? 'image/jpeg' : 'image/png')) {
+            throw new Error('브이월드 ' + source.layer + ' ' + xyz + ' 배포 사전 검사 실패 ' + response.status + ' (' + response.headers.get('x-sb-edge-region') + ')')
+          }
+          await response.arrayBuffer()
         }
-        await response.arrayBuffer()
       }
     }
-    console.log('배포 출처에서 브이월드 일반지도·위성영상·지명 응답 검증 완료')
+    console.log('배포 출처에서 브이월드 일반지도·위성영상·지명 시작·상세 단계 응답 검증 완료')
   }
 } else if (backend === 'off') {
   console.log('Supabase 미설정. 기존 공개 지도 기능만 게시합니다.')

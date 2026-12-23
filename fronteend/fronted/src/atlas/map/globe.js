@@ -42,9 +42,13 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
       const source = new C.UrlTemplateImageryProvider({url,
         rectangle:C.Rectangle.fromDegrees(...VWorldBounds),minimumLevel:minZoom,maximumLevel:maxZoom,
         enablePickFeatures:false})
-      let failed = 0
-      source.errorEvent.addEventListener(() => {
-        if (sources === previousImagery && ++failed === 2) onImageryError()
+      // Cesium은 타일의 상위 단계까지 탐색한다. 공급 범위 밖의 부모나 과거의 단발 오류는 제외한다.
+      let lastFailure = -Infinity
+      source.errorEvent.addEventListener(({level}) => {
+        if (sources !== previousImagery || level < minZoom || level > maxZoom) return
+        const now = performance.now()
+        if (now - lastFailure < 3000) onImageryError()
+        lastFailure = now
       })
       layers.push(viewer.imageryLayers.addImageryProvider(source,1 + layers.length))
     }

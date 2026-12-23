@@ -6,7 +6,7 @@ export function parseTile(path) {
   if (!match) return null
   const [,layer,level,column,row] = match
   const z = Number(level), x = Number(column), y = Number(row)
-  if (z < 5 || z > 18 || [z,x,y].join('/') !== [level,column,row].join('/')) return null
+  if (z < 6 || z > 18 || [z,x,y].join('/') !== [level,column,row].join('/')) return null
   const side = 2 ** z
   const col = lon => Math.floor((lon + 180) / 360 * side)
   const line = lat => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * side)
