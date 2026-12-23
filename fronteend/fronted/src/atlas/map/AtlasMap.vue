@@ -6,6 +6,8 @@ import TileLayer from 'ol/layer/Tile.js'
 import VectorLayer from 'ol/layer/Vector.js'
 import OSM from 'ol/source/OSM.js'
 import XYZ from 'ol/source/XYZ.js'
+import TileWMS from 'ol/source/TileWMS.js'
+import { mapService } from './wms.js'
 import coverage from './network.json'
 import VectorSource from 'ol/source/Vector.js'
 import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js'
@@ -56,17 +58,29 @@ function updateImagery() {
   })
   refresh3D()
 }
+const wms = mapService(import.meta.env.VITE_ATLAS_GEOSERVER_ORIGIN)
+let live = !!wms
+const saved = new XYZ({
+  url: import.meta.env.BASE_URL + 'data/network/{z}/{x}/{y}.png',
+  minZoom: coverage.minZoom, maxZoom: coverage.maxZoom, wrapX: false
+})
+const remote = wms && new TileWMS({
+  url:wms.url,params:{...wms.params,LAYERS:wms.layer},crossOrigin:'anonymous',
+  wrapX:false,hidpi:false,minZoom:coverage.minZoom,maxZoom:coverage.maxZoom
+})
 const network = new TileLayer({
-  source: new XYZ({
-    url: import.meta.env.BASE_URL + 'data/network/{z}/{x}/{y}.png',
-    minZoom: coverage.minZoom, maxZoom: coverage.maxZoom, wrapX: false
-  }),
-  extent: transformExtent(coverage.extent, 'EPSG:4326', 'EPSG:3857'),
-  opacity: 0.62, visible: false
+  source:remote || saved, extent:transformExtent(coverage.extent,'EPSG:4326','EPSG:3857'),
+  opacity:0.62, visible:false
 })
-network.getSource().on('tileloaderror', () => {
-  if (props.showNetwork) emit('networkError')
-})
+function networkFailure(fromServer) {
+  if (!props.showNetwork || disposed || live !== fromServer) return
+  if (!live) return emit('networkError')
+  live = false
+  network.setSource(saved)
+  refresh3D()
+}
+remote?.on('tileloaderror', () => networkFailure(true))
+saved.on('tileloaderror', () => networkFailure(false))
 const pins = new VectorLayer({zIndex: 2, style: markerStyle})
 const selection = new VectorLayer({zIndex: 3, source: new VectorSource(), style: markerStyle})
 const locate = new VectorLayer({zIndex: 4, source: new VectorSource()})
@@ -181,7 +195,7 @@ function go(pos, animate = true) {
   }
 }
 function refresh3D() {
-  scene?.draw(props)
+  scene?.draw(props,live)
 }
 async function switchMode() {
   const attempt = ++revision
@@ -200,7 +214,7 @@ async function switchMode() {
   try {
     const {createGlobe} = await import('./globe.js')
     const next = await createGlobe(globe.value, report, choose, cell => emit('cell', cell),
-      () => emit('networkError'), () => emit('imageryError'))
+      networkFailure, () => emit('imageryError'), wms)
     if (disposed || attempt !== revision) { next.destroy(); return }
     scene = next
     scene.go(last)

@@ -1,3 +1,4 @@
+import {mapService} from '../src/atlas/map/wms.js'
 import {probe} from './probe.mjs'
 import { communityMode } from '../src/api/community.js'
 import { tileBase, mapSources } from '../src/atlas/map/basemap.js'
@@ -39,4 +40,17 @@ if (backend === 'supabase') {
   console.log('Supabase 미설정. 기존 공개 지도 기능만 게시합니다.')
 } else {
   throw new Error('Pages에서 Spring 로컬 세션 설정을 사용할 수 없습니다.')
+}
+
+const service = mapService(process.env.VITE_ATLAS_GEOSERVER_ORIGIN)
+if (service) {
+  const query = new URLSearchParams({...service.params,LAYERS:service.layer,SERVICE:'WMS',REQUEST:'GetMap',
+    SRS:'EPSG:4326',BBOX:'126.90,36.68,127.36,36.96',WIDTH:'256',HEIGHT:'256'})
+  const response = await probe(service.url + '?' + query,{})
+  if (!response.ok || response.headers.get('content-type') !== 'image/png' ||
+      response.headers.get('access-control-allow-origin') !== '*' ||
+      (await response.arrayBuffer()).byteLength < 1024) {
+    throw new Error('GeoServer 공개 WMS 응답을 확인하세요.')
+  }
+  console.log('공개 GeoServer WMS 응답 확인')
 }

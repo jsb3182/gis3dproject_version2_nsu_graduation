@@ -87,6 +87,7 @@ jobs:
           PAGES_BASE: /${{ github.event.repository.name }}/
           VITE_ATLAS_SUPABASE_URL: ${{ vars.ATLAS_SUPABASE_URL }}
           VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY: ${{ vars.ATLAS_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_ATLAS_GEOSERVER_ORIGIN: ${{ vars.ATLAS_GEOSERVER_ORIGIN }}
           VITE_ATLAS_EMAIL_DELIVERY: ${{ vars.ATLAS_EMAIL_DELIVERY }}
           VITE_ATLAS_VWORLD: ${{ vars.ATLAS_VWORLD_ENABLED }}
       - name: 배포 파일과 전체 타일 검증

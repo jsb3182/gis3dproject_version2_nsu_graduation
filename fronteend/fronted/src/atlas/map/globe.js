@@ -2,7 +2,7 @@ import { TILE_URL, WORLD_RESOLUTION, GRID_COLORS, cellBounds, clampZoom, splitPi
 import coverage from './network.json'
 import { VWorldBounds } from './basemap.js'
 
-export async function createGlobe(element, onView, onSelect, onCell, onNetworkError, onImageryError) {
+export async function createGlobe(element, onView, onSelect, onCell, onNetworkError, onImageryError, wms) {
   const base = import.meta.env.BASE_URL + 'cesium/'
   window.CESIUM_BASE_URL = base
   if (!document.querySelector('[data-atlas-cesium]')) {
@@ -23,15 +23,29 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
   })
   const {camera, scene, entities} = viewer
   viewer.imageryLayers.addImageryProvider(new C.UrlTemplateImageryProvider({url: TILE_URL, maximumLevel: 19}))
+  const options = {
+    rectangle:C.Rectangle.fromDegrees(...coverage.extent),
+    minimumLevel:coverage.minZoom, maximumLevel:coverage.maxZoom, enablePickFeatures:false
+  }
   const networkProvider = new C.UrlTemplateImageryProvider({
     url: import.meta.env.BASE_URL + 'data/network/{z}/{x}/{y}.png',
-    rectangle: C.Rectangle.fromDegrees(...coverage.extent),
-    minimumLevel: coverage.minZoom, maximumLevel: coverage.maxZoom, enablePickFeatures: false
+    ...options
   })
   const network = viewer.imageryLayers.addImageryProvider(networkProvider)
   network.alpha = 0.62
   network.show = false
-  networkProvider.errorEvent.addEventListener(() => { if (network.show) onNetworkError() })
+  networkProvider.errorEvent.addEventListener(() => { if (network.show) onNetworkError(false) })
+  let remote
+  if (wms) {
+    const provider = new C.WebMapServiceImageryProvider({
+      ...options,url:wms.url,layers:wms.layer,parameters:wms.params,srs:'EPSG:3857',
+      tilingScheme:new C.WebMercatorTilingScheme()
+    })
+    remote = viewer.imageryLayers.addImageryProvider(provider)
+    remote.alpha = network.alpha
+    remote.show = false
+    provider.errorEvent.addEventListener(() => { if (remote.show) onNetworkError(true) })
+  }
   const layers = []
   let previousImagery
   function setImagery(sources) {
@@ -62,7 +76,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
   const centerPixel = () => new C.Cartesian2(element.clientWidth / 2, element.clientHeight / 2)
   const rangeFactor = lat => WORLD_RESOLUTION * Math.cos(lat * Math.PI / 180) *
     Math.max(1, element.clientHeight) / (2 * Math.tan(camera.frustum.fovy / 2))
-  let input, lastView
+  let input, lastView, live = !!wms
   // 격자는 시각별로 갱신하고, 대피소는 카메라와 시설 조건이 바뀔 때만 다시 묶는다.
   const points = scene.primitives.add(new C.PointPrimitiveCollection())
   const labels = scene.primitives.add(new C.LabelCollection())
@@ -90,7 +104,8 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
   const rectangles = []
   const pickedCells = new Map()
   let previousGrid, previousPins = [], pending
-  function draw(props) {
+  function draw(props, useServer = live) {
+    live = useServer
     input = props
     if (pending == null) pending = requestAnimationFrame(render)
   }
@@ -138,7 +153,8 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
     if (!lastView || !input) return
     const {showGrid, cells, shelters, selectedId, closedIds, showShelters, userLocation} = input
     setImagery(input.imagery)
-    network.show = input.showNetwork
+    network.show = input.showNetwork && !live
+    if (remote) remote.show = input.showNetwork && live
     updateCells(showGrid ? cells : null)
     updateMovements(input.movements)
     scene.requestRender()
