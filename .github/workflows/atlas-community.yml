@@ -39,5 +39,9 @@ jobs:
       - name: Java 17로 Spring 회원·세션·게시판 테스트 및 패키징
         working-directory: backend/gisgraduation_version2_backend
         run: |
+          set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          bash ./mvnw -B --no-transfer-progress package
+          export PATH="$JAVA_HOME/bin:$PATH"
+          # GitHub 실행기에 설치된 Maven을 사용해 매번 배포 ZIP을 받는 단계를 제거한다.
+          mvn -version
+          mvn -B --no-transfer-progress -Dmaven.resolver.transport.http.retryHandler.count=3 package
