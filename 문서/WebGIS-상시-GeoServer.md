@@ -31,8 +31,16 @@
 | 준비 상태 | HTTP GET `/healthz`, 서버 시작에 수 분 허용 |
 | 영구 볼륨과 외부 DB | 사용하지 않음 |
 
+[Northflank 서비스 설정](../backend/atlas-geoserver/northflank.json)은 이 저장소와 브랜치, 8080번 포트 하나와 준비 상태 검사를 지정한다. [공식 API 문서](https://northflank.com/docs/v1/api/project/services/create-combined-service)의 Combined Service 형식이다. 리소스 이름 `nf-compute-20`은 512MiB 사양을 가리킨다. 요금은 계정의 플랜에 따라 달라진다. 기존 프로젝트나 유료 플랜에 적용하지 않는다.
+
+전용 Sandbox에 로그인된 공식 CLI를 사용할 경우 무료 할당량과 프로젝트 ID `shelter-atlas`를 확인한 후 저장소 루트에서 다음 명령으로 새 서비스만 생성할 수 있다. 동명 서비스가 있으면 생성을 중단하고 기존 설정을 확인한다. 이 명령에는 액세스 키를 적지 않는다.
+
+```powershell
+northflank create service combined --projectId shelter-atlas --noDefaults --file backend/atlas-geoserver/northflank.json
+```
+
 3. 배포 후 발급된 HTTPS 호스트 주소를 컨테이너 환경 변수 `ATLAS_PUBLIC_ORIGIN`에 넣고 다시 시작한다. 경로와 마지막 슬래시는 제외한다. QGIS에 보낼 WMS 연결 문서가 이 주소를 사용한다. Supabase 서비스 키·브이월드 키·SMTP 키·기존 GeoServer 비밀번호는 넣지 않는다.
-4. 저장소 루트에서 아래 검사를 실행한다. `<공개호스트>`는 발급된 호스트로 바꾼다. 반환 이미지 2장의 형식과 크기 및 허용 레이어를 확인한다. 검증 실패 시 공개 주소를 GitHub 변수에 등록하지 않는다.
+4. 저장소 루트에서 아래 검사를 실행한다. `<공개호스트>`는 발급된 호스트로 바꾼다. 반환 이미지 3장의 형식과 크기, 허용 레이어, CORS, 연결 문서의 공개 주소를 확인한다. 검증 실패 시 공개 주소를 GitHub 변수에 등록하지 않는다.
 
 ```powershell
 python backend/atlas-geoserver/smoke.py https://<공개호스트>

@@ -1,0 +1,45 @@
+{
+  "name": "atlas-geoserver",
+  "billing": {
+    "deploymentPlan": "nf-compute-20"
+  },
+  "deployment": {
+    "instances": 1,
+    "docker": {
+      "configType": "default"
+    }
+  },
+  "vcsData": {
+    "projectUrl": "https://github.com/jsb3182/gis3dproject_version2_nsu_graduation",
+    "projectType": "github",
+    "projectBranch": "codex/atlas-release"
+  },
+  "buildSettings": {
+    "dockerfile": {
+      "buildEngine": "buildkit",
+      "dockerWorkDir": "/",
+      "dockerFilePath": "/backend/atlas-geoserver/Dockerfile"
+    }
+  },
+  "ports": [
+    {
+      "name": "wms",
+      "internalPort": 8080,
+      "public": true,
+      "protocol": "HTTP"
+    }
+  ],
+  "healthChecks": [
+    {
+      "type": "readinessProbe",
+      "protocol": "HTTP",
+      "path": "/healthz",
+      "port": 8080,
+      "initialDelaySeconds": 45,
+      "periodSeconds": 30,
+      "timeoutSeconds": 10,
+      "failureThreshold": 3,
+      "successThreshold": 1
+    }
+  ]
+}
