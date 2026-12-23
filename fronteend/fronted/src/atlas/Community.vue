@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { X, ArrowLeft, ChevronLeft, ChevronRight, Search, SquarePen, LogOut, UserRound, Eye, LoaderCircle, MessageSquareText } from '@lucide/vue'
 import { connectCommunity } from '../api/community.js'
 import './community.css'
@@ -12,6 +12,17 @@ const selected = shallowRef(), user = shallowRef(), screen = ref('list')
 const account = ref(''), nickname = ref(''), password = ref(''), repeat = ref('')
 const birthday = ref(''), gender = ref(''), title = ref(''), content = ref('')
 const remote = computed(() => props.mode === 'supabase')
+const emailInput = ref(), cooldown = ref(0)
+const externalMail = import.meta.env.VITE_ATLAS_EMAIL_DELIVERY === 'verified'
+let countdown
+function pauseResend() {
+  clearInterval(countdown)
+  cooldown.value = 60
+  countdown = setInterval(() => {
+    if (--cooldown.value <= 0) clearInterval(countdown)
+  },1000)
+}
+onUnmounted(() => clearInterval(countdown))
 const signup = computed(() => screen.value === 'signup')
 const form = computed(() => ['login','signup'].includes(screen.value))
 const heading = computed(() => ({list:'지역 게시판', read:'게시글', create:'새 글 쓰기', edit:'게시글 수정',
@@ -52,6 +63,8 @@ async function run(action) {
       error.value = screen.value === 'login' ? '로그인 정보를 확인해 주세요.' : '세션이 만료됐습니다. 다시 로그인해 주세요.'
     } else if (e.code === 'email_not_confirmed') error.value = '받은 편지함에서 이메일 인증을 완료해 주세요.'
     else if (e.code === 'email_address_not_authorized') error.value = '현재 인증 메일은 프로젝트 팀 주소로만 발송됩니다. 게시판 조회와 지도는 로그인 없이 이용할 수 있습니다.'
+    else if (e.code === 'email_address_invalid') error.value = '사용할 수 있는 이메일 주소를 입력해 주세요.'
+    else if (e.code === 'over_email_send_rate_limit') error.value = '인증 메일 발송 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.'
     else if (e.status === 429) error.value = '요청이 많습니다. 잠시 후 다시 시도해 주세요.'
     else if (e.status === 403 || e.code === '42501') error.value = '변경 권한이 없습니다. 로그인 상태를 확인해 주세요.'
     else if (e.status === 404) error.value = '삭제됐거나 변경할 수 없는 글입니다.'
@@ -116,6 +129,14 @@ function compose(edit = false) {
   content.value = edit ? selected.value.content : ''
   show(edit ? 'edit' : 'create')
 }
+async function resendEmail() {
+  if (!remote.value || cooldown.value || !emailInput.value?.reportValidity()) return
+  await run(async () => {
+    await client.resend(account.value.trim())
+    pauseResend()
+    info.value = '인증 대기 중인 계정이면 메일을 다시 보냈습니다. 스팸함도 확인해 주세요.'
+  })
+}
 async function authenticate() {
   if (!password.value.trim()) { error.value = '비밀번호를 입력해 주세요.'; return }
   if (signup.value) {
@@ -124,6 +145,7 @@ async function authenticate() {
     if (new TextEncoder().encode(password.value).length > 72) { error.value = '비밀번호는 72바이트 이하로 입력해 주세요.'; return }
     const state = await client.register({account:account.value.trim(),password:password.value,
       nickname:nickname.value.trim(),gender:gender.value,birthday:birthday.value})
+    if (state === 'email') pauseResend()
     if (state !== 'signed-in') return show('login',state === 'email'
       ? '인증 메일을 확인한 후 로그인해 주세요. 이미 가입했다면 바로 로그인할 수 있습니다.' : '가입이 완료됐습니다. 로그인해 주세요.')
   } else await client.login({account:account.value.trim(),password:password.value})
@@ -202,9 +224,11 @@ defineExpose({open})
         <small class="board-foot">회원이 작성한 글입니다. 재난 시에는 관계기관의 안내를 확인하세요.</small>
       </template>
       <form v-else-if="form" class="board-form" @submit.prevent="run(authenticate)">
-        <small v-if="remote && signup">현재 인증 메일은 프로젝트 팀 주소로만 발송됩니다. 게시판 글은 누구나 읽을 수 있습니다.</small>
+        <small v-if="remote && signup">{{externalMail
+          ? '인증 링크를 받을 이메일을 입력해 주세요. 게시판에는 닉네임만 공개됩니다.'
+          : '현재 인증 메일은 프로젝트 팀 주소로만 발송됩니다. 게시판 글은 누구나 읽을 수 있습니다.'}}</small>
         <label>{{remote ? '이메일' : '아이디'}}
-          <input v-model.trim="account" :type="remote ? 'email' : 'text'" autocomplete="username" required
+          <input ref="emailInput" v-model.trim="account" :type="remote ? 'email' : 'text'" autocomplete="username" required
             :pattern="!remote && signup ? '[a-zA-Z0-9_.\\-]{4,20}' : undefined" :maxlength="remote ? 254 : 20"
             :placeholder="remote ? '이메일 주소' : signup ? '영문, 숫자, 점, 밑줄, 하이픈 4~20자' : '아이디'">
         </label>
@@ -217,6 +241,9 @@ defineExpose({open})
           <label>성별<select v-model="gender" required><option disabled value="">선택</option><option value="M">남성</option><option value="F">여성</option></select></label>
         </div>
         <button class="primary" :disabled="busy">{{signup ? '가입하기' : '로그인'}}</button>
+        <button v-if="remote && !signup" type="button" class="plain link" :disabled="busy || cooldown > 0" @click="resendEmail">
+          인증 메일 다시 받기{{cooldown ? ' (' + cooldown + '초 후)' : ''}}
+        </button>
         <button type="button" class="plain link" :disabled="busy" @click="show(signup ? 'login' : 'signup')">{{signup ? '로그인으로 돌아가기' : '회원가입'}}</button>
       </form>
       <template v-else-if="screen === 'account'">

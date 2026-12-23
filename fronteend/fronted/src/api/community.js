@@ -60,6 +60,20 @@ export function springCommunity() {
   }
 }
 
+// 외부 브라우저에서 링크를 열 수도 있다. 주소에 들어온 값으로 로그인 여부를 판단하지 않는다.
+export function emailReturn(url) {
+  const query = new URLSearchParams(url.search)
+  const hash = new URLSearchParams(url.hash.slice(1))
+  const failed = [query,hash].some(params=>params.has('error') || params.has('error_code'))
+  if (failed) return 'invalid'
+  if (query.has('code') || hash.has('access_token')) return 'confirm'
+  return null
+}
+
+function confirmationUrl() {
+  return location.origin + location.pathname
+}
+
 export function supabaseCommunity(client) {
   async function unwrap(call) {
     const {data, error} = await call
@@ -80,10 +94,13 @@ export function supabaseCommunity(client) {
     },
     async register({account,password,nickname}) {
       const {session} = await unwrap(client.auth.signUp({
-        email:account, password, options:{data:{nickname}, emailRedirectTo:location.origin + location.pathname}
+        email:account, password, options:{data:{nickname}, emailRedirectTo:confirmationUrl()}
       }))
       return session ? 'signed-in' : 'email'
     },
+    resend: account => unwrap(client.auth.resend({
+      type:'signup', email:account, options:{emailRedirectTo:confirmationUrl()}
+    })),
     login: ({account,password}) => unwrap(client.auth.signInWithPassword({email:account, password})),
     logout: () => unwrap(client.auth.signOut({scope:'local'})),
     async list(query, page) {
