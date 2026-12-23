@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parseTile,serveTile} from '../../../supabase/functions/atlas-vworld/tile.mjs'
 
+import {tileBase,mapSources} from '../src/atlas/map/basemap.js'
+
 const endpoint='https://test.invalid/functions/v1/atlas-vworld/'
 const origin='https://jsb3182.github.io'
 const key = ['1'.repeat(8), ...Array(3).fill('a'.repeat(4)), '2'.repeat(12)].join('-')
@@ -38,4 +40,13 @@ test('키가 들어 있는 공급자 오류나 손상 이미지는 반환하지 
     assert.equal(res.status,502)
     assert.equal(await res.text(),'')
   }
+})
+
+test('2D와 3D는 같은 프록시와 위성·지명 순서를 사용한다', () => {
+  assert.deepEqual(mapSources('aerial',tileBase({})),[])
+  assert.throws(()=>tileBase({VITE_ATLAS_VWORLD:'true',VITE_ATLAS_SUPABASE_URL:'http://example.org'}))
+  const base=tileBase({VITE_ATLAS_VWORLD:'true',VITE_ATLAS_SUPABASE_URL:'https://'+'x'.repeat(20)+'.supabase.co'})
+  assert.deepEqual(mapSources('osm',base),[])
+  assert.deepEqual(mapSources('aerial',base).map(t=>t.layer),['Satellite','Hybrid'])
+  assert.equal(mapSources('street',base)[0].url,base+'/Base/{z}/{x}/{y}')
 })

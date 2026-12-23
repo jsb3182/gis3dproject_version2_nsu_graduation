@@ -1,4 +1,5 @@
 import { communityMode } from '../src/api/community.js'
+import { tileBase, mapSources } from '../src/atlas/map/basemap.js'
 
 const backend = communityMode(process.env)
 if (backend === 'supabase') {
@@ -12,6 +13,23 @@ if (backend === 'supabase') {
     throw new Error('Supabase 게시판 조회 실패. 마이그레이션과 공개 키를 확인하세요. HTTP ' + result.status)
   }
   console.log('Supabase 익명 게시판 조회 검증 완료')
+  const tiles = tileBase(process.env)
+  if (tiles) {
+    const origin = 'https://' + (process.env.GITHUB_REPOSITORY_OWNER || 'jsb3182') + '.github.io'
+    for (const name of ['street','aerial']) {
+      for (const source of mapSources(name, tiles)) {
+        const response = await fetch(source.url.replace('{z}/{x}/{y}', '10/873/398'), {
+          headers:{Origin:origin}, signal:AbortSignal.timeout(17000), redirect:'error'
+        })
+        if (!response.ok || response.headers.get('access-control-allow-origin') !== origin ||
+            response.headers.get('content-type') !== (source.layer === 'Satellite' ? 'image/jpeg' : 'image/png')) {
+          throw new Error('브이월드 ' + source.layer + ' 배포 사전 검사 실패 ' + response.status)
+        }
+        await response.arrayBuffer()
+      }
+    }
+    console.log('배포 출처에서 브이월드 일반지도·위성영상·지명 응답 검증 완료')
+  }
 } else if (backend === 'off') {
   console.log('Supabase 미설정. 기존 공개 지도 기능만 게시합니다.')
 } else {

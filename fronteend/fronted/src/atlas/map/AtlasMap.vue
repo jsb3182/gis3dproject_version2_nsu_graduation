@@ -10,18 +10,51 @@ import coverage from './network.json'
 import VectorSource from 'ol/source/Vector.js'
 import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js'
 import { fromExtent } from 'ol/geom/Polygon.js'
+import { containsExtent } from 'ol/extent.js'
 import Feature from 'ol/Feature.js'
 import { Style, Circle, Fill, Stroke, Text, Icon } from 'ol/style.js'
 import { makePins, pointFeature, fitView, cellBounds, GRID_COLORS, clampZoom, motionDuration } from './atlasData.js'
 import { HOME } from '../locations.js'
+import { VWorldBounds } from './basemap.js'
 
 const props = defineProps({
-  shelters: Array, selectedId: String, mode: String, focus: Object,
+  shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array,
   userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean, showNetwork: Boolean
 })
-const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell', 'networkError'])
+const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell', 'networkError', 'imageryError'])
 const planar = ref(null), globe = ref(null), busy = ref(false), tileError = ref(false)
 const base = new OSM({crossOrigin: 'anonymous', maxZoom: 19})
+const background = new TileLayer({source:base, className:'base-tiles'})
+const imageryLayers = [new TileLayer(),new TileLayer()]
+const korea = transformExtent(VWorldBounds,'EPSG:4326','EPSG:3857')
+const outside = ref(false)
+function updateBackground() {
+  const size = map?.getSize()
+  outside.value = !!size && !containsExtent(korea,view.calculateExtent(size))
+  background.setVisible(props.mode === '2d' && (!props.imagery.length || outside.value))
+}
+function updateImagery() {
+  const sources = props.imagery
+  const enabled = props.mode === '2d'
+  updateBackground()
+  tileError.value = false
+  failed = 0
+  imageryLayers.forEach((layer,i) => {
+    const current = enabled && sources[i]
+    layer.setVisible(!!current)
+    layer.setSource(null)
+    if (!current) return
+    const source = new XYZ({...current,crossOrigin:'anonymous', wrapX:false})
+    let errors = 0
+    source.on('tileloaderror', () => {
+      if (layer.getSource() === source && ++errors >= 2) emit('imageryError')
+    })
+    source.on('tileloadend', () => {errors = 0})
+    layer.setExtent(korea)
+    layer.setSource(source)
+  })
+  refresh3D()
+}
 const network = new TileLayer({
   source: new XYZ({
     url: import.meta.env.BASE_URL + 'data/network/{z}/{x}/{y}.png',
@@ -148,7 +181,8 @@ async function switchMode() {
   busy.value = true
   try {
     const {createGlobe} = await import('./globe.js')
-    const next = await createGlobe(globe.value, report, choose, cell => emit('cell', cell), () => emit('networkError'))
+    const next = await createGlobe(globe.value, report, choose, cell => emit('cell', cell),
+      () => emit('networkError'), () => emit('imageryError'))
     if (disposed || attempt !== revision) { next.destroy(); return }
     scene = next
     scene.go(last)
@@ -161,10 +195,13 @@ async function switchMode() {
 }
 
 onMounted(() => {
+  updateImagery()
   map = new OlMap({target: planar.value, controls: [], view,
-    layers: [new TileLayer({source: base, className: 'base-tiles'}), network, grid, pins, selection, locate]})
+    layers: [background, ...imageryLayers, network, grid, pins, selection, locate]})
+  map.on('change:size', updateBackground)
   map.on('moveend', () => {
     if (props.mode !== '2d') return
+    updateBackground()
     const [lon, lat] = toLonLat(view.getCenter())
     report({lon, lat, zoom: view.getZoom()})
   })
@@ -184,6 +221,7 @@ onMounted(() => {
 })
 watch(() => props.focus, pos => go(pos))
 watch(() => props.mode, switchMode)
+watch(() => [props.imagery,props.mode], updateImagery)
 watch(() => [props.shelters, props.selectedId, props.closedIds], updatePins)
 watch(() => [props.showGrid, props.cells], updateGrid)
 watch(() => props.userLocation, updateUser)
@@ -216,5 +254,8 @@ defineExpose({
   <div v-if="busy || (tileError && mode === '2d')" class="map-message" role="status">
     {{ busy ? '3D 지도를 불러오는 중…' : '배경지도를 불러오지 못했습니다. 시설 목록은 계속 이용할 수 있습니다.' }}
   </div>
-  <a class="map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+  <div class="map-credit">
+    <a v-if="imagery.length" href="https://www.vworld.kr/" target="_blank" rel="noopener">© 국토교통부 브이월드</a>
+    <a v-if="!imagery.length || outside || mode === '3d'" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+  </div>
 </template>

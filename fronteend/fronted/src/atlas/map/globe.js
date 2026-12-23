@@ -1,7 +1,8 @@
 import { TILE_URL, WORLD_RESOLUTION, GRID_COLORS, cellBounds, clampZoom, splitPins } from './atlasData.js'
 import coverage from './network.json'
+import { VWorldBounds } from './basemap.js'
 
-export async function createGlobe(element, onView, onSelect, onCell, onNetworkError) {
+export async function createGlobe(element, onView, onSelect, onCell, onNetworkError, onImageryError) {
   const base = import.meta.env.BASE_URL + 'cesium/'
   window.CESIUM_BASE_URL = base
   if (!document.querySelector('[data-atlas-cesium]')) {
@@ -31,6 +32,23 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
   network.alpha = 0.62
   network.show = false
   networkProvider.errorEvent.addEventListener(() => { if (network.show) onNetworkError() })
+  const layers = []
+  let previousImagery
+  function setImagery(sources) {
+    if (sources === previousImagery) return
+    previousImagery = sources
+    for (const layer of layers.splice(0)) viewer.imageryLayers.remove(layer)
+    for (const {url,minZoom,maxZoom} of sources) {
+      const source = new C.UrlTemplateImageryProvider({url,
+        rectangle:C.Rectangle.fromDegrees(...VWorldBounds),minimumLevel:minZoom,maximumLevel:maxZoom,
+        enablePickFeatures:false})
+      let failed = 0
+      source.errorEvent.addEventListener(() => {
+        if (sources === previousImagery && ++failed === 2) onImageryError()
+      })
+      layers.push(viewer.imageryLayers.addImageryProvider(source,1 + layers.length))
+    }
+  }
   scene.globe.baseColor = C.Color.fromCssColorString('#dce6ef')
   scene.screenSpaceCameraController.minimumZoomDistance = 70
   scene.screenSpaceCameraController.maximumZoomDistance = 4000000
@@ -95,6 +113,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
     pending = null
     if (!lastView || !input) return
     const {showGrid, cells, shelters, selectedId, closedIds, showShelters, userLocation} = input
+    setImagery(input.imagery)
     network.show = input.showNetwork
     updateCells(showGrid ? cells : null)
     scene.requestRender()

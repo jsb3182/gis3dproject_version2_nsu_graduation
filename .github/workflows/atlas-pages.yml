@@ -79,6 +79,7 @@ jobs:
           PAGES_BASE: /${{ github.event.repository.name }}/
           VITE_ATLAS_SUPABASE_URL: ${{ vars.ATLAS_SUPABASE_URL }}
           VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY: ${{ vars.ATLAS_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_ATLAS_VWORLD: ${{ vars.ATLAS_VWORLD_ENABLED }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: fronteend/fronted/dist

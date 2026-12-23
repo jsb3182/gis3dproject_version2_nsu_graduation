@@ -91,7 +91,11 @@ main{display:flex;height:calc(100% - var(--header));position:relative}
 .mode-control button[aria-pressed=false]:hover,.layers-btn:hover,.toolbox button:hover{background:var(--wash)}
 .mode-control svg,.layers-btn svg{width:17px;height:17px}
 .layers-btn{padding:0 14px;font-size:13px;font-weight:640}
-.layer-panel{position:absolute;right:0;top:55px;width:210px;padding:13px 16px}
+.layer-panel{position:absolute;right:0;top:55px;width:224px;padding:13px 16px;max-height:min(66dvh,420px);overflow:auto}
+.map-select{display:grid;gap:7px;font-size:12px;color:#41536a;font-weight:650;border-bottom:1px solid #e0e8f1;padding-bottom:12px;margin-bottom:6px}
+.map-select select{color:#173655;background:white;padding:9px;border:1px solid #cfdbe9;border-radius:8px;font:inherit;font-size:13px}
+.map-credit a{color:inherit}
+.map-credit a+a{margin-left:8px}
 .layer-panel small{display:block;margin-top:9px;line-height:1.65}
 .map-badges{left:22px;flex-direction:column;align-items:flex-start;pointer-events:none}
 .map-badges span,.map-badges button{padding:0 13px;height:42px;gap:6px;font-size:13px;font-weight:550}

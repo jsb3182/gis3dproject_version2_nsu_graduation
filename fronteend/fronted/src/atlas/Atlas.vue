@@ -6,6 +6,7 @@ import { BarChart3, Map as MapIcon, Route, Info, LocateFixed, Layers, Minus, Plu
 import { useAtlas } from './store.js'
 import { km, num, distance, ground, HOME } from './locations.js'
 import { GRID_COLORS } from './map/atlasData.js'
+import { baseMaps, mapSources, tileBase } from './map/basemap.js'
 import AtlasMap from './map/AtlasMap.vue'
 import SearchPanel from './SearchPanel.vue'
 import ResearchPanel from './ResearchPanel.vue'
@@ -13,6 +14,17 @@ import Community from './Community.vue'
 import { communityMode } from '../api/community.js'
 
 const community = ref(), member = shallowRef(null)
+const tileEndpoint = tileBase({
+  VITE_ATLAS_VWORLD:import.meta.env.VITE_ATLAS_VWORLD,
+  VITE_ATLAS_SUPABASE_URL:import.meta.env.VITE_ATLAS_SUPABASE_URL
+})
+const basemap = ref(tileEndpoint ? 'street' : 'osm')
+const imagery = computed(() => mapSources(basemap.value, tileEndpoint))
+function fallbackMap() {
+  if (basemap.value === 'osm') return
+  basemap.value = 'osm'
+  notify('브이월드 연결이 지연돼 OpenStreetMap으로 전환했습니다. 레이어에서 다시 선택할 수 있습니다.')
+}
 const provider = communityMode({
   DEV:import.meta.env.DEV,
   VITE_ATLAS_SPRING:import.meta.env.VITE_ATLAS_SPRING,
@@ -211,6 +223,7 @@ onUnmounted(() => {
         <AtlasMap ref="map" :shelters="a.visible" :mode="a.mode" :selected-id="a.selectedId" :focus="a.focus"
           :user-location="a.location" :cells="a.cells" :closed-ids="a.closed" :show-grid="a.gridVisible"
           :show-network="network" @network-error="disableNetwork"
+          :imagery="imagery" @imagery-error="fallbackMap"
           :show-shelters="a.pinsVisible" @view="a.view = $event" @select="onPin" @stack="showStack" @cell="showCell"
           @error="a.mode = '2d'; notify($event)"/>
         <div class="map-top">
@@ -220,6 +233,15 @@ onUnmounted(() => {
           </div>
           <button class="layers-btn floating" aria-label="레이어" @click.stop="layers = !layers" :aria-expanded="layers"><Layers/>레이어</button>
           <div v-if="layers" class="layer-panel floating" @click.stop>
+            <template v-if="tileEndpoint">
+              <label class="map-select">배경지도
+                <select v-model="basemap">
+                  <option v-for="(option,key) in baseMaps" :key="key" :value="key">
+                    {{ key === 'osm' ? option.name : '브이월드 ' + option.name }}
+                  </option>
+                </select>
+              </label>
+            </template>
             <label class="switch-label"><input type="checkbox" v-model="a.pinsVisible">대피소 위치</label>
             <label v-if="!isMap" class="switch-label"><input type="checkbox" v-model="a.gridVisible" @change="network = false; cell = null">모의 인구 격자</label>
             <label class="switch-label"><input type="checkbox" v-model="network" @change="a.gridVisible = !network; cell = null">거리 계산 근거</label>
@@ -304,7 +326,7 @@ onUnmounted(() => {
         <p>기존 전국 민방위 시설 CSV 17,290건을 사용합니다. 원본의 마지막 갱신 기록은 2026년 1월 1일이며 실시간 정보는 제공하지 않습니다. 10만 명을 넘는 정원 64건은 검토 대상으로 표시합니다.</p>
         <a href="https://www.data.go.kr/data/15155067/openapi.do" target="_blank" rel="noopener">행정안전부 민방위대피시설 조회서비스 <ExternalLink :size="14"/></a>
         <h3>위치를 어떻게 사용하나요?</h3>
-        <p>내 위치 버튼을 누르면 브라우저에서 직선거리를 계산합니다. 위치 좌표를 별도로 저장하지 않습니다. 배경지도는 표시 범위에 따라 OpenStreetMap에서 받습니다.</p>
+        <p>내 위치 버튼을 누르면 브라우저에서 직선거리를 계산합니다. 위치 좌표를 별도로 저장하지 않습니다. 배경지도를 불러올 때 표시 영역의 타일 번호를 OpenStreetMap 또는 Supabase를 거쳐 브이월드에 전달합니다.</p>
         <h3>격자 색상과 모의실험</h3>
         <p>레이어에서 거리 계산 근거를 켜면 천안·아산 격자별로 이동 비용이 가장 낮은 시설까지의 거리 산출 방식을 볼 수 있습니다. 파랑은 도로망 근사, 주황은 직선거리의 1.3배입니다. 폐쇄와 후보 추가 전의 자료를 GeoServer에서 미리 그렸습니다.</p>
         <p>2025년 500m 격자에 가상 인구를 배치하고 선택한 주의 통신 모바일 시군구 관외 유입·유출 건수 비율을 적용합니다. 반복 이동이 포함되므로 실제 체류 인구로 해석할 수 없습니다. 천안 두 구와 아산의 시설 인근만 계산하며 권역을 넘는 이동은 제외합니다.</p>
