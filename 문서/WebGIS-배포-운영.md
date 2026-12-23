@@ -8,7 +8,7 @@
 
 1. **지도 탐색**에서 시도와 시군구를 선택하거나 시설명·주소를 검색한다. 지하 시설 필터와 주소 복사를 지원한다. 거리순은 지도 중심 또는 사용자가 허용한 현재 위치로부터의 직선거리다. 3D 기둥 높이는 등록 정원의 상대적 크기다.
 2. **지역 분석**에서는 같은 시간·속도·기본 인구·이동 지수 적용 주차·배정 방식으로 세 권역을 비교한다. 시간 안에 갈 수 있어도 정원 때문에 배정되지 않은 인원을 따로 표시한다.
-3. **시뮬레이션**에서 시설 한 곳의 폐쇄와 가상 후보지 세 곳 추가를 조합한다. 기준안은 같은 수요와 시간 조건에서 폐쇄와 추가를 적용하지 않은 결과다. 재생 막대는 분별 누적 도착을, 상단 지표는 마지막 분의 배정을 표시한다. CSV 파일에는 실험 조건과 누적 인원이 들어간다.
+3. **시뮬레이션**에서 시설 한 곳의 폐쇄와 가상 후보지 세 곳 추가를 조합한다. 기준안은 같은 수요와 시간 조건에서 폐쇄와 추가를 적용하지 않은 결과다. 재생 막대에서 분별 이동 인원과 누적 도착 인원을 확인한다. 두 수의 합은 최종 배정 인원이다. 청록색 점은 배정된 그룹의 진행 정도를 나타낸다. CSV에는 실험 조건과 분별 이동·도착·미배정 인원이 들어간다.
 4. **레이어 → 거리 계산 근거**를 켜면 세 권역 전체의 기준 시설 중 격자에서 이동 비용이 가장 낮은 시설까지 어떤 자료를 썼는지 표시한다. 파랑은 도로망 근사, 주황은 직선거리 보정이다. 시설 폐쇄나 추가에 따라 바뀌는 모의 인구 격자와 구별해 해석한다.
 5. **게시판**은 비회원도 열람·검색할 수 있다. 회원은 글을 등록하고 자기 글을 수정·삭제할 수 있다. [연결한 회원 서버](WebGIS-회원-배포.md)에 따라 이메일 또는 아이디로 로그인한다.
 
@@ -26,6 +26,13 @@
 - 같은 권역 시설 반경 2km 내 격자만 계산한다. 아산은 천안 경계 밖의 아산 시설 인근으로 근사했다. 3km 이내 최대 12곳과의 이동 비용에 도로 그래프 최단거리 또는 직선거리의 1.3배를 쓴다. 최대 유량은 배정 인원을 최대화하며 총 이동시간 최소화까지 보장하지 않는다. Huff 배정은 정원과 거리 제곱의 역수로 가중치를 계산하고 남는 수요를 재배정한다. 계산 순서의 영향을 받는다.
 - 후보지는 기준 조건에서 유전 알고리즘과 순차 탐색을 비교해 미리 정했다. 3개 권역 모두 두 방법의 근사 목적함수 값이 같았다. 후보지별 가상 정원은 2천 명이다. 건축·안전 적합성은 확인하지 않았다. 동시 출발을 가정하며 도로 통제, 혼잡, 입구 대기, 경계 너머 이동은 반영하지 않는다.
 
+## 브이월드 배경지도 운영
+
+- 지도 오른쪽의 **레이어 → 배경지도**에서 일반지도, 위성 + 지명, OpenStreetMap 중 하나를 선택한다. 2D와 3D가 선택값과 주차별 배정 결과를 공유한다. 3D는 CesiumJS로 시설 정원과 이동 그룹을 표시한다.
+- [전용 Edge Function](../supabase/functions/atlas-vworld/tile.mjs)은 `Base`, `Satellite`, `Hybrid` 타일만 제공한다. 동경 123~133도, 북위 32~40도와 겹치는 확대 단계 5~18의 타일로 범위를 제한한다. `ATLAS_VWORLD_KEY`와 `ATLAS_SITE_ORIGIN`(현재 `https://jsb3182.github.io`)은 전용 Supabase 프로젝트의 함수 비밀값으로 관리한다. 키는 GitHub 변수나 프론트 환경 파일에 넣지 않는다.
+- 함수 변경은 저장소 루트에서 `npx.cmd --yes supabase@3.8.0 projects list`로 대상 이름과 ID를 대조하고 `npx.cmd --yes supabase@3.8.0 functions deploy atlas-vworld --remote=ftmeorpmpdjklymzvnha --use-api`로 먼저 배포한다. Pages 빌드가 함수를 배포하지는 않는다. 공개 함수의 출처 검사는 브라우저 사용 범위를 제한하지만 요청자 인증을 보장하지 않는다. 두 공급자의 호출량과 오류를 함께 점검한다.
+- [Supabase 공개 연결 변수](WebGIS-회원-배포.md)와 GitHub Actions 저장소 변수 `ATLAS_VWORLD_ENABLED=true`를 사용한다. 배포 검사에서 세 종류의 실제 타일을 확인한다. 장애 시 레이어에서 OpenStreetMap을 선택한다. 운영자가 위 변수를 `false`로 바꾸고 워크플로를 다시 실행해도 된다.
+
 ## 개발과 배포
 
 기존 폴더 이름을 유지했다. 공개 진입점은 `fronteend/fronted/src/atlas/main.js`다. 기존 `src/main.js`, `App.vue`, 라우터와 화면은 연구 이력으로 남아 있다. Vue 3·Pinia·Bootstrap Reboot와 전용 CSS를 사용한다. OpenLayers가 2D를 담당하고 CesiumJS는 3D를 선택할 때만 불러온다.
@@ -41,13 +48,13 @@ npm run preview
 ```
 
 - `npm run dev`로 개발 서버를 연다. Pages와 동일한 하위 경로를 시험할 때는 PowerShell에서 `$env:PAGES_BASE='/gis3dproject_version2_nsu_graduation/'`를 먼저 설정하고 빌드와 미리보기를 실행한다.
-- `codex/atlas-release`에 프론트, Python 레이어 도구·의존성, 타일 Compose 또는 [배포 워크플로](../.github/workflows/atlas-pages.yml) 변경을 푸시하면 테스트와 빌드 검사 후 `dist`만 게시한다. 문서만 수정하면 재배포하지 않는다. `main`과 `desktop`은 이 배포의 대상이 아니다.
+- `codex/atlas-release`에 프론트, 브이월드 함수, Python 레이어 도구·의존성, 타일 Compose 또는 [배포 워크플로](../.github/workflows/atlas-pages.yml) 변경을 푸시하면 테스트와 빌드 검사 후 `dist`만 게시한다. 문서만 수정하면 재배포하지 않는다. `main`과 `desktop`은 이 배포의 대상이 아니다.
 - GeoServer에서 미리 만든 WMTS 타일 111개와 공개 JSON을 같은 사이트에서 제공한다. [공간 데이터 생성 절차](../python/README.md)에 따라 레이어를 갱신한다. OpenStreetMap 배경지도는 브라우저가 요청하며, 표시 범위는 외부 지도 서버에 전달된다. [타일 이용 정책](https://operations.osmfoundation.org/policies/tiles/)과 [GitHub Pages 한도](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)를 점검한다. 무료 호스팅은 무중단 운영을 보장하지 않는다.
 - 브라우저로 공개 주소의 `#analysis`와 `#sim`에 직접 들어가 새로고침, 레이어 전환, 후보 추가, 폐쇄 및 재생을 확인한다. 예를 들어 서북구에서 초기 조건으로 연합아파트 지하주차장 1층을 닫으면 배정이 35,420명에서 34,500명으로 줄고 후보 3곳을 더하면 40,020명이 된다. 이는 현재 데이터의 회귀 테스트 사례다.
 
 ## 서버 구성과 보안
 
-GitHub Pages는 지도와 [WMTS 연결 문서](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml)를 제공한다. 배포할 때마다 격리된 GeoServer가 공개 분석 자료로 타일을 렌더링하고 종료된다. 회원·게시판은 공개판에서 Supabase Auth와 RPC에 연결할 수 있고 로컬에서는 Spring 세션과 PostgreSQL을 사용한다. [가입·인증 설정 및 데이터 분리](WebGIS-회원-배포.md)를 확인한다.
+GitHub Pages는 지도와 [WMTS 연결 문서](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml)를 제공한다. 배포할 때마다 격리된 GeoServer가 공개 분석 자료로 타일을 렌더링하고 종료된다. 회원·게시판은 공개판에서 별도 프로젝트 `shelter-atlas`의 Supabase Auth와 RPC를 사용하고 로컬에서는 Spring 세션과 PostgreSQL을 사용한다. [가입·인증 설정 및 데이터 분리](WebGIS-회원-배포.md)를 확인한다.
 
 - `backend/gisgraduation_version2_backend`에서 JDK 17로 `.\mvnw.cmd test`를 실행한다. H2 기반 보안 테스트와 실제 PostGIS 연결 시험은 별도로 진행한다.
 - 로컬 Compose에 필요한 설정은 `.env.example`에 있다. 기존 `.env`를 덮어쓰지 말고 별도의 비공개 환경 파일에 새 DB 비밀번호, 제한 계정, GeoServer 관리 비밀번호와 지원 중인 이미지 태그를 지정한다. `docker compose --env-file .env.local config --quiet`로 점검한 뒤 `docker compose --env-file .env.local up -d db geoserver`로 두 서비스만 실행할 수 있다. 포트는 루프백의 DB 5432, GeoServer 8080, Spring 8081이다.

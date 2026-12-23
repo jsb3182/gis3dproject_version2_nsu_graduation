@@ -6,11 +6,14 @@
 
 [전국 대피소 검색](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/) · [지역 분석](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#analysis) · [대피 시뮬레이션](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#sim)
 
+[회원가입](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#signup) · [로그인](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#login) · [지역 게시판](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#board)
+
 전국 등록 시설 17,290곳을 검색하고 천안시 동남구·서북구와 아산시 시설 인근에서 모의 배정 결과를 비교한다. 실제 개방 여부와 잔여 정원은 제공하지 않는다. 재난 시에는 관계기관의 최신 안내를 확인한다.
 
+- 2D와 3D에서 브이월드 일반지도 또는 위성·지명을 선택할 수 있다. 500m 격자에 12주간 시군구 유입·유출 지수를 적용한 모의 인구를 배정한다. 재생 중 보이는 선은 배정 방향이며 실제 경로와 다르다.
 - [공개판 실행·검증·복구](문서/WebGIS-배포-운영.md) · [전처리와 GeoServer 레이어 갱신](python/README.md) · [초기 개편 계획](문서/WebGIS-개편-배포-계획안.md)
 - 작업 브랜치는 `codex/atlas-release`이며, `fronteend/fronted`에서 Node.js 24로 `npm ci --ignore-scripts`와 `npm run dev`를 차례로 실행하면 된다. 키와 DB 없이 새 지도가 열린다.
-- [회원·게시판 실행 및 Supabase 연결](문서/WebGIS-회원-배포.md) 가이드에 따라 Windows에서 `backend/gisgraduation_version2_backend/Start-Atlas.ps1`을 실행하면 [로컬 회원가입](http://127.0.0.1:8092/#signup)과 [게시판](http://127.0.0.1:8092/#board)을 사용할 수 있다. 공개판은 Supabase 설정과 연결 검증을 통과한 빌드에서 회원 메뉴를 표시한다.
+- [회원·게시판 실행 및 Supabase 연결](문서/WebGIS-회원-배포.md) 가이드에 따라 Windows에서 `backend/gisgraduation_version2_backend/Start-Atlas.ps1`을 실행하면 [로컬 회원가입](http://127.0.0.1:8092/#signup)과 [게시판](http://127.0.0.1:8092/#board)을 사용할 수 있다. 공개판은 별도 Supabase 프로젝트 `shelter-atlas`를 쓴다. 비회원도 게시판을 조회할 수 있다. 기본 인증 메일은 프로젝트 팀 주소에만 발송된다.
 - GitHub Actions가 GeoServer에서 생성한 거리 계산 근거 레이어를 [WMTS로 공개한다](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml). 아래 졸업작품 원본 기록과 현재 운영 환경에는 차이가 있다. 실시간 알림은 제공하지 않는다.
 
 ---

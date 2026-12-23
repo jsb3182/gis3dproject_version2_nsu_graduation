@@ -33,9 +33,11 @@ pwsh -NoProfile -File .\backend\gisgraduation_version2_backend\Stop-Atlas.ps1
 
 ## 공개판에서 Supabase 사용하기
 
-1. 대상 프로젝트와 기존 앱의 인증 설정 및 백업을 확인한다. SQL Editor에서 [초기 마이그레이션](../db/migrations/2026122201_atlas_board.sql)을 한 번만 적용한다. 동일한 스키마나 함수가 이미 있으면 트랜잭션이 실패한다. 기존 객체를 지우거나 덮어쓰지 않는다.
+운영 대상은 서울 리전의 [shelter-atlas](https://supabase.com/dashboard/project/ftmeorpmpdjklymzvnha)이다. 기존 geo-workbench와 회원, 공간 테이블, 인증 설정을 공유하지 않는다. [회원가입](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#signup), [로그인](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#login), [지역 게시판](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#board)은 새 탭에서 바로 열 수 있다.
+
+1. 운영 DB에는 이미 적용한 SQL을 다시 실행하지 않는다. 새 전용 프로젝트를 복원할 때는 빈 대상과 백업을 확인하고 [게시판](../db/migrations/2026122201_atlas_board.sql), [가입 검사와 권한](../db/migrations/2026122301_atlas_username.sql), [이메일 및 닉네임 검사](../db/migrations/2026122302_atlas_verified_email.sql) 순으로 한 번씩 적용한다. 두 번째 파일은 중간 단계다. 세 번째까지 적용한 후 [설정](../supabase/config.toml)의 가입 전 검사 함수를 연결하고 메일 확인을 유지한다.
 2. Data API에 `public` 함수가 제공되는지 확인한다. `atlas_board`는 노출 스키마에 추가하지 않는다. [행 수준 보안](https://supabase.com/docs/guides/database/postgres/row-level-security)이 글 작성, 본인 수정·삭제를 제어한다. 조회 함수는 작성자 이메일·UUID를 응답에 담지 않는다. 닉네임은 글 작성 당시의 표시명이며 본인 인증 수단으로 사용하지 않는다.
-3. Authentication에서 이메일 가입과 [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)를 확인한다. 기존 앱의 설정을 보존하고 `https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/`을 정확히 추가한다. 확인 메일에서 인증한 뒤 다시 로그인한다. [기본 메일 서비스](https://supabase.com/docs/guides/auth/auth-smtp)는 프로젝트 팀 주소로만 발송한다. 외부 가입에 이메일 인증을 사용하려면 별도 SMTP를 구성하고 발신 주소와 허용량을 확인한다.
+3. Authentication에서 이메일 가입과 [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)를 확인한다. 기존 앱의 설정을 보존하고 `https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/`을 정확히 추가한다. 확인 메일에서 인증한 뒤 다시 로그인한다. 비밀번호는 최소 10자이며 공개 닉네임은 1~20자다. [기본 메일 서비스](https://supabase.com/docs/guides/auth/auth-smtp)는 프로젝트 팀 주소로만 발송한다. 외부 가입에 이메일 인증을 사용하려면 별도 SMTP를 구성하고 발신 주소와 허용량을 확인한다. 실제 외부 주소로 가입·메일 수신·인증 후 로그인까지 확인하고 `Community.vue`의 팀 전용 발송 안내를 갱신한다.
 4. GitHub 저장소의 Settings → Secrets and variables → Actions → Variables에서 아래 두 **저장소 변수**를 설정한다. 두 값은 브라우저에서도 공개된다. 관리자 키, `service_role`, DB 접속 비밀번호, JWT 서명 키는 등록하지 않는다.
 
 | 저장소 변수 | 허용 값 |
@@ -43,7 +45,7 @@ pwsh -NoProfile -File .\backend\gisgraduation_version2_backend\Stop-Atlas.ps1
 | `ATLAS_SUPABASE_URL` | `https://<프로젝트 참조 ID>.supabase.co` 형식의 프로젝트 주소, 마지막 슬래시 제외 |
 | `ATLAS_SUPABASE_PUBLISHABLE_KEY` | 같은 프로젝트의 `sb_publishable_`로 시작하는 공개 키 |
 
-5. 변수 변경만으로는 기존 사이트가 바뀌지 않는다. `codex/atlas-release`에서 [Pages 워크플로](../.github/workflows/atlas-pages.yml)를 다시 실행하거나 프론트 변경을 푸시한다. 배포 전 비회원 권한으로 `atlas_feed`를 호출한다. 값이 한쪽만 있거나 조회에 실패하면 새 배포가 중단된다. 두 값을 모두 비우고 재빌드하면 게시판 메뉴를 숨기고 기존 원격 데이터는 유지한다.
+5. 브이월드 배경지도는 [지도 운영 가이드](WebGIS-배포-운영.md)의 별도 설정을 따른다. 변수 변경만으로는 기존 사이트가 바뀌지 않는다. `codex/atlas-release`에서 [Pages 워크플로](../.github/workflows/atlas-pages.yml)를 다시 실행하거나 프론트 변경을 푸시한다. 배포 전 비회원 권한으로 `atlas_feed`를 호출한다. 값이 한쪽만 있거나 조회에 실패하면 새 배포가 중단된다. 두 값을 모두 비우고 재빌드하면 게시판 메뉴를 숨기고 기존 원격 데이터는 유지한다.
 6. 배포 후 `#signup`에서 가입하고 `#login`으로 로그인한 다음 `#board`에서 테스트 글을 등록한다. 다른 브라우저에서 조회하고 타인의 수정·삭제 버튼이 없는지 확인한다. 작성자 창에서 수정·삭제 후 로그아웃을 확인한다. 세션은 브라우저 탭의 `sessionStorage`에 보관한다.
 
 [Supabase 무료 요금제](https://supabase.com/pricing)는 비활성 1주 후 프로젝트가 일시 중지될 수 있다. 공개 지도와 [WMTS 타일](../python/README.md)은 Pages에서 제공하므로 회원 서버의 가동 상태와 별도로 사용할 수 있다.
