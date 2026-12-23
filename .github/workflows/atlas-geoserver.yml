@@ -1,0 +1,51 @@
+name: 대피지도 전용 GeoServer 실행 검사
+on:
+  push:
+    branches: [codex/atlas-release]
+    paths:
+      - 'backend/atlas-geoserver/**'
+      - 'python/webgis/**'
+      - 'fronteend/fronted/public/data/simulation.json'
+      - '.github/workflows/atlas-geoserver.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: atlas-geoserver-test
+  cancel-in-progress: true
+jobs:
+  wms:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            backend/atlas-geoserver
+            python/webgis
+            fronteend/fronted/public/data
+      - name: 공개 경로와 요청 범위 검사
+        run: python3 -m unittest discover -s backend/atlas-geoserver
+      - name: 전용 데이터와 GeoServer 컨테이너 빌드
+        run: docker build -t atlas-wms:test -f backend/atlas-geoserver/Dockerfile .
+      - name: 메모리 제한에서 GeoServer 가동과 실제 WMS 응답 확인
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f atlas-test >/dev/null 2>&1 || true' EXIT
+          docker run -d --name atlas-test --memory=512m --memory-swap=512m \
+            -p 127.0.0.1:18087:8080 atlas-wms:test
+          for attempt in {1..90}; do
+            if curl -fs --max-time 4 http://127.0.0.1:18087/healthz > /dev/null; then
+              python3 backend/atlas-geoserver/smoke.py http://127.0.0.1:18087
+              docker stats --no-stream --format '{{.MemUsage}}' atlas-test
+              exit 0
+            fi
+            if [[ "$(docker inspect -f '{{.State.Running}}' atlas-test)" != true ]]; then break; fi
+            sleep 2
+          done
+          docker inspect -f 'OOM={{.State.OOMKilled}} Exit={{.State.ExitCode}}' atlas-test
+          docker logs atlas-test 2>&1 | grep -Ei 'exception|error|severe|denied|cannot|failed|not found' \
+            | grep -Eiv 'password|secret|auth|token|credential|key=|https?://' | tail -20 || true
+          exit 1

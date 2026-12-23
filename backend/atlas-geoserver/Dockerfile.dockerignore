@@ -1,0 +1,7 @@
+**
+!backend/atlas-geoserver/gateway.py
+!backend/atlas-geoserver/start.sh
+!backend/atlas-geoserver/server.xml
+!python/webgis/*.py
+!python/webgis/network.sld
+!fronteend/fronted/public/data/simulation.json
