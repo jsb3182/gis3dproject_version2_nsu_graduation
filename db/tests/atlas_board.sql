@@ -11,6 +11,7 @@ end $$;
 
 create role anon nologin;
 create role authenticated nologin;
+create role supabase_auth_admin nologin;
 create schema auth;
 create table auth.users(id uuid primary key);
 insert into auth.users values ('00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000002');
@@ -22,11 +23,25 @@ create function auth.uid() returns uuid language sql stable as $$
 $$;
 grant usage on schema auth to anon,authenticated;
 \ir ../migrations/2026122201_atlas_board.sql
+\ir ../migrations/2026122301_atlas_username.sql
+\ir ../migrations/2026122302_atlas_verified_email.sql
 
 begin;
+set local role supabase_auth_admin;
+do $$
+begin
+  if atlas_board.check_login_id('{"user":{"email":"member@example.org","user_metadata":{"nickname":"회원"}}}') <> '{}'::jsonb
+     or not (atlas_board.check_login_id('{"user":{"email":"a@members.invalid","user_metadata":{"nickname":"회원"}}}') ? 'error')
+     or not (atlas_board.check_login_id('{"user":{"email":"member@example.org","user_metadata":{"nickname":"  "}}}') ? 'error') then
+    raise exception '공개 가입 정책 오류';
+  end if;
+end $$;
 set local role anon;
 do $$
 begin
+  if has_function_privilege('anon','atlas_board.check_login_id(jsonb)','execute') then
+    raise exception '비회원의 가입 훅 직접 실행';
+  end if;
   if exists(select from public.atlas_feed()) then raise exception '초기 상태'; end if;
   begin
     perform public.atlas_create('미인증','등록 시도');

@@ -1,6 +1,18 @@
 # 로컬 Supabase 작업 이름이다. 원격 프로젝트 참조값은 검증한 후 CLI에 명시한다.
 project_id = "shelter-atlas"
 
+[auth]
+site_url = "https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/"
+minimum_password_length = 10
+
+# 가입 전 표시 이름을 확인하고 실제 메일 인증을 유지한다.
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/atlas_board/check_login_id"
+
+[auth.email]
+enable_confirmations = true
+
 [functions.atlas-vworld]
 enabled = true
 verify_jwt = false

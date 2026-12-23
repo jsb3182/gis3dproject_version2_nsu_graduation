@@ -51,6 +51,7 @@ async function run(action) {
       session(null)
       error.value = screen.value === 'login' ? '로그인 정보를 확인해 주세요.' : '세션이 만료됐습니다. 다시 로그인해 주세요.'
     } else if (e.code === 'email_not_confirmed') error.value = '받은 편지함에서 이메일 인증을 완료해 주세요.'
+    else if (e.code === 'email_address_not_authorized') error.value = '현재 인증 메일은 프로젝트 팀 주소로만 발송됩니다. 게시판 조회와 지도는 로그인 없이 이용할 수 있습니다.'
     else if (e.status === 429) error.value = '요청이 많습니다. 잠시 후 다시 시도해 주세요.'
     else if (e.status === 403 || e.code === '42501') error.value = '변경 권한이 없습니다. 로그인 상태를 확인해 주세요.'
     else if (e.status === 404) error.value = '삭제됐거나 변경할 수 없는 글입니다.'
@@ -201,6 +202,7 @@ defineExpose({open})
         <small class="board-foot">회원이 작성한 글입니다. 재난 시에는 관계기관의 안내를 확인하세요.</small>
       </template>
       <form v-else-if="form" class="board-form" @submit.prevent="run(authenticate)">
+        <small v-if="remote && signup">현재 인증 메일은 프로젝트 팀 주소로만 발송됩니다. 게시판 글은 누구나 읽을 수 있습니다.</small>
         <label>{{remote ? '이메일' : '아이디'}}
           <input v-model.trim="account" :type="remote ? 'email' : 'text'" autocomplete="username" required
             :pattern="!remote && signup ? '[a-zA-Z0-9_.\\-]{4,20}' : undefined" :maxlength="remote ? 254 : 20"
