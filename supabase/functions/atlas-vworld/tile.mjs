@@ -26,7 +26,8 @@ export async function serveTile(request, key, allowed, get = fetch) {
   if (request.method !== 'GET') return empty(405)
   const url = new URL(request.url)
   const tile = parseTile(url.pathname)
-  if (!tile || url.search) return empty(400)
+  // SDK가 없는 지도 타일 요청은 서울 리전만 지정할 수 있다. 공급자에게 쿼리를 넘기지 않는다.
+  if (!tile || (url.search && url.search !== '?forceFunctionRegion=ap-northeast-2')) return empty(400)
   if (!key || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key)) return empty(503)
   const {layer,z,x,y,format} = tile
   const source = `https://api.vworld.kr/req/wmts/1.0.0/${key}/${layer}/${z}/${y}/${x}.${format}`

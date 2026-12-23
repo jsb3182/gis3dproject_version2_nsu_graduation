@@ -31,7 +31,7 @@
 - 지도 오른쪽의 **레이어 → 배경지도**에서 일반지도, 위성 + 지명, OpenStreetMap 중 하나를 선택한다. 2D와 3D가 선택값과 주차별 배정 결과를 공유한다. 3D는 CesiumJS로 시설 정원과 이동 그룹을 표시한다.
 - [전용 Edge Function](../supabase/functions/atlas-vworld/tile.mjs)은 `Base`, `Satellite`, `Hybrid` 타일만 제공한다. 동경 123~133도, 북위 32~40도와 겹치는 확대 단계 5~18의 타일로 범위를 제한한다. `ATLAS_VWORLD_KEY`와 `ATLAS_SITE_ORIGIN`(현재 `https://jsb3182.github.io`)은 전용 Supabase 프로젝트의 함수 비밀값으로 관리한다. 키는 GitHub 변수나 프론트 환경 파일에 넣지 않는다.
 - 함수 변경은 저장소 루트에서 `npx.cmd --yes supabase@3.8.0 projects list`로 대상 이름과 ID를 대조하고 `npx.cmd --yes supabase@3.8.0 functions deploy atlas-vworld --remote=ftmeorpmpdjklymzvnha --use-api`로 먼저 배포한다. Pages 빌드가 함수를 배포하지는 않는다. 공개 함수의 출처 검사는 브라우저 사용 범위를 제한하지만 요청자 인증을 보장하지 않는다. 두 공급자의 호출량과 오류를 함께 점검한다.
-- [Supabase 공개 연결 변수](WebGIS-회원-배포.md)와 GitHub Actions 저장소 변수 `ATLAS_VWORLD_ENABLED=true`를 사용한다. 배포 검사에서 세 종류의 실제 타일을 확인한다. 장애 시 레이어에서 OpenStreetMap을 선택한다. 운영자가 위 변수를 `false`로 바꾸고 워크플로를 다시 실행해도 된다.
+- [Supabase 공개 연결 변수](WebGIS-회원-배포.md)와 GitHub Actions 저장소 변수 `ATLAS_VWORLD_ENABLED=true`를 사용한다. 일부 해외 실행 위치에서 같은 타일이 HTTP 502를 반환해 [함수 실행 위치](https://supabase.com/docs/guides/functions/regional-invocation)를 서울로 지정했다. 배포 검사에서 세 종류의 실제 타일과 응답의 `x-sb-edge-region`을 확인한다. 장애 시 레이어에서 OpenStreetMap을 선택한다. 운영자가 위 변수를 `false`로 바꾸고 워크플로를 다시 실행해도 된다.
 
 ## 개발과 배포
 

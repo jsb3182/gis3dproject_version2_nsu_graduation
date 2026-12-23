@@ -15,7 +15,8 @@ export function tileBase(env) {
 
 export function mapSources(name, endpoint) {
   if (!endpoint || !Object.hasOwn(baseMaps,name)) return []
+  // 해외 실행기에서도 국내 타일 서버에 연결하도록 Supabase 처리 리전을 통일한다.
   return baseMaps[name].layers.map(layer => ({
-    layer, url: endpoint + '/' + layer + '/{z}/{x}/{y}', minZoom:5, maxZoom:18
+    layer, url: endpoint + '/' + layer + '/{z}/{x}/{y}?forceFunctionRegion=ap-northeast-2', minZoom:5, maxZoom:18
   }))
 }

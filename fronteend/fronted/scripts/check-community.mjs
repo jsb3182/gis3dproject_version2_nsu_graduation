@@ -21,9 +21,10 @@ if (backend === 'supabase') {
         const response = await fetch(source.url.replace('{z}/{x}/{y}', '10/873/398'), {
           headers:{Origin:origin}, signal:AbortSignal.timeout(17000), redirect:'error'
         })
-        if (!response.ok || response.headers.get('access-control-allow-origin') !== origin ||
+        if (!response.ok || response.headers.get('x-sb-edge-region') !== 'ap-northeast-2' ||
+            response.headers.get('access-control-allow-origin') !== origin ||
             response.headers.get('content-type') !== (source.layer === 'Satellite' ? 'image/jpeg' : 'image/png')) {
-          throw new Error('브이월드 ' + source.layer + ' 배포 사전 검사 실패 ' + response.status)
+          throw new Error('브이월드 ' + source.layer + ' 배포 사전 검사 실패 ' + response.status + ' (' + response.headers.get('x-sb-edge-region') + ')')
         }
         await response.arrayBuffer()
       }
