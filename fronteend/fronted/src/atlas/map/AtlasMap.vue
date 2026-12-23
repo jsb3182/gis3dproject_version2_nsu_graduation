@@ -10,6 +10,7 @@ import coverage from './network.json'
 import VectorSource from 'ol/source/Vector.js'
 import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js'
 import { fromExtent } from 'ol/geom/Polygon.js'
+import LineString from 'ol/geom/LineString.js'
 import { containsExtent } from 'ol/extent.js'
 import Feature from 'ol/Feature.js'
 import { Style, Circle, Fill, Stroke, Text, Icon } from 'ol/style.js'
@@ -18,7 +19,7 @@ import { HOME } from '../locations.js'
 import { VWorldBounds } from './basemap.js'
 
 const props = defineProps({
-  shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array,
+  shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, movements:Array,
   userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean, showNetwork: Boolean
 })
 const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell', 'networkError', 'imageryError'])
@@ -70,6 +71,7 @@ const pins = new VectorLayer({zIndex: 2, style: markerStyle})
 const selection = new VectorLayer({zIndex: 3, source: new VectorSource(), style: markerStyle})
 const locate = new VectorLayer({zIndex: 4, source: new VectorSource()})
 const grid = new VectorLayer({zIndex: 1, source: new VectorSource()})
+const traffic = new VectorLayer({zIndex:1.5,source:new VectorSource()})
 const view = new View({center: fromLonLat([HOME.lon, HOME.lat]), zoom: HOME.zoom, minZoom: 3, maxZoom: 19})
 let map, scene, revision = 0, last = {...HOME}, disposed = false
 let failed = 0
@@ -108,6 +110,21 @@ function markerStyle(feature) {
   return style
 }
 const shades = GRID_COLORS.map(c => new Style({fill: fill(c + '80'), stroke: stroke('#ffffffaa', 1)}))
+const travelPath = new Style({stroke:stroke('#053c54a8',1.6)})
+const groupDots = [3,4.5,6].map(radius=>dot(radius,'#006776','#fff',1.5))
+function updateMovements() {
+  if (props.mode === '3d') return refresh3D()
+  const source = traffic.getSource()
+  source.clear(true)
+  const xy = p=>fromLonLat([p.lon,p.lat])
+  source.addFeatures(props.movements.flatMap(group => {
+    const line = new Feature(new LineString([xy(group.from),xy(group.to)]))
+    const dotFeature = pointFeature(group)
+    line.setStyle(travelPath)
+    dotFeature.setStyle(groupDots[group.people < 100 ? 0 : group.people < 500 ? 1 : 2])
+    return [line,dotFeature]
+  }))
+}
 
 function updatePins() {
   if (!map) return
@@ -175,6 +192,7 @@ async function switchMode() {
     map?.updateSize()
     updatePins()
     updateGrid()
+    updateMovements()
     go(last, false)
     return
   }
@@ -197,7 +215,7 @@ async function switchMode() {
 onMounted(() => {
   updateImagery()
   map = new OlMap({target: planar.value, controls: [], view,
-    layers: [background, ...imageryLayers, network, grid, pins, selection, locate]})
+    layers: [background, ...imageryLayers, network, grid, traffic, pins, selection, locate]})
   map.on('change:size', updateBackground)
   map.on('moveend', () => {
     if (props.mode !== '2d') return
@@ -209,13 +227,14 @@ onMounted(() => {
     if (!e.dragging) planar.value.style.cursor = map.hasFeatureAtPixel(e.pixel, {hitTolerance: 3}) ? 'pointer' : 'grab'
   })
   map.on('singleclick', e => {
-    const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5})
+    const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter:layer => layer !== traffic})
     if (f?.get('points')) choose(f.get('points'))
     else if (f?.get('cell')) emit('cell', f.get('cell'))
     else emit('select', null)
   })
   updatePins()
   updateGrid()
+  updateMovements()
   updateUser()
   if (props.focus) go(props.focus, false)
 })
@@ -224,6 +243,7 @@ watch(() => props.mode, switchMode)
 watch(() => [props.imagery,props.mode], updateImagery)
 watch(() => [props.shelters, props.selectedId, props.closedIds], updatePins)
 watch(() => [props.showGrid, props.cells], updateGrid)
+watch(() => props.movements, updateMovements)
 watch(() => props.userLocation, updateUser)
 watch(() => [props.showNetwork, props.mode], ([visible, mode]) => {
   network.setVisible(visible && mode === '2d')

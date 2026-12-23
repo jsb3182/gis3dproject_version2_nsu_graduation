@@ -224,6 +224,7 @@ onUnmounted(() => {
           :user-location="a.location" :cells="a.cells" :closed-ids="a.closed" :show-grid="a.gridVisible"
           :show-network="network" @network-error="disableNetwork"
           :imagery="imagery" @imagery-error="fallbackMap"
+          :movements="a.movements"
           :show-shelters="a.pinsVisible" @view="a.view = $event" @select="onPin" @stack="showStack" @cell="showCell"
           @error="a.mode = '2d'; notify($event)"/>
         <div class="map-top">
@@ -243,6 +244,7 @@ onUnmounted(() => {
               </label>
             </template>
             <label class="switch-label"><input type="checkbox" v-model="a.pinsVisible">대피소 위치</label>
+            <label v-if="a.tab === 'sim'" class="switch-label"><input type="checkbox" v-model="a.showMovements">이동 중인 그룹</label>
             <label v-if="!isMap" class="switch-label"><input type="checkbox" v-model="a.gridVisible" @change="network = false; cell = null">모의 인구 격자</label>
             <label class="switch-label"><input type="checkbox" v-model="network" @change="a.gridVisible = !network; cell = null">거리 계산 근거</label>
             <small>천안·아산의 3개 분석 권역 전체를 표시합니다. 시설 폐쇄와 후보 추가 전의 기준입니다.</small>
@@ -288,7 +290,7 @@ onUnmounted(() => {
             <div class="eyebrow">500m 격자 · 모의 인구</div>
             <h2>{{a.tab === 'sim' ? a.minute : a.config.minutes}}분 경과</h2>
             <p>가정한 {{num(cell.population)}}명 중 {{num(cell.arrived)}}명 도착</p>
-            <b>미도착 {{num(cell.population - cell.arrived)}}명</b>
+            <b>이동 중 {{num(cell.travelling)}}명 · 미배정 {{num(cell.unassigned)}}명</b>
           </template>
           <template v-else>
             <h2>이 위치의 시설 {{stack.length}}곳</h2>
@@ -307,7 +309,7 @@ onUnmounted(() => {
         <div v-if="a.tab === 'sim' && a.result" class="timeline floating">
           <button class="play" @click="togglePlay" :aria-label="a.playing ? '일시 정지' : '재생'"><component :is="a.playing ? Pause : Play" :size="18" fill="currentColor"/></button>
           <div class="progress-box">
-            <div><b>{{a.minute}}분 / {{a.config.minutes}}분</b><span>도착 <strong>{{num(a.result.arrivals[a.minute])}}</strong>명</span></div>
+            <div><b>{{a.minute}}분 / {{a.config.minutes}}분</b><span>이동 {{num(a.result.assigned - a.result.arrivals[a.minute])}} · 도착 <strong>{{num(a.result.arrivals[a.minute])}}</strong>명</span></div>
             <input v-model.number="a.minute" type="range" min="0" :max="a.config.minutes" @input="a.playing = false" aria-label="경과 시간">
           </div>
           <button class="icon-btn" aria-label="처음으로" @click="a.playing = false; a.minute = 0"><RotateCcw :size="17"/></button>
@@ -331,7 +333,7 @@ onUnmounted(() => {
         <p>레이어에서 거리 계산 근거를 켜면 천안·아산 격자별로 이동 비용이 가장 낮은 시설까지의 거리 산출 방식을 볼 수 있습니다. 파랑은 도로망 근사, 주황은 직선거리의 1.3배입니다. 폐쇄와 후보 추가 전의 자료를 GeoServer에서 미리 그렸습니다.</p>
         <p>2025년 500m 격자에 가상 인구를 배치하고 선택한 주의 통신 모바일 시군구 관외 유입·유출 건수 비율을 적용합니다. 반복 이동이 포함되므로 실제 체류 인구로 해석할 수 없습니다. 천안 두 구와 아산의 시설 인근만 계산하며 권역을 넘는 이동은 제외합니다.</p>
         <p>선택한 시간 내에 연결되는 최대 12개 시설을 대상으로 수용 정원을 지키며 배정합니다. 최대 배정은 배정 인원을 최대로 하고, Huff는 정원이 크고 가까운 시설을 먼저 선택합니다. 입구 대기나 도로 혼잡은 포함하지 않습니다.</p>
-        <p>지도 색은 남은 인원의 비율입니다. 25% 미만은 녹청, 50% 미만은 노랑, 75% 미만은 주황, 그 이상은 빨강입니다. 격자를 누르면 인원수를 볼 수 있습니다.</p>
+        <p>지도 색은 남은 인원의 비율입니다. 25% 미만은 녹청, 50% 미만은 노랑, 75% 미만은 주황, 그 이상은 빨강입니다. 격자를 누르면 인원수를 볼 수 있습니다. 재생 중 청록색 점은 배정된 그룹의 이동 진척을 나타냅니다. 연결선은 실제 보행 경로와 다릅니다.</p>
         <p>가상 후보지는 10분 기준 접근 취약 격자를 유전 알고리즘으로 탐색한 결과입니다. 실제 대피시설이나 입지 적합성을 확인한 장소가 아닙니다. 3D 기둥은 건물의 높이가 아닌 정원을 나타냅니다.</p>
       </article>
     </dialog>

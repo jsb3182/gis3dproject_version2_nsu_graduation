@@ -4,6 +4,15 @@ export const BASE = { speed: 4, minutes: 10, demand: 500, week: 0, strategy: 'ca
   closed: '', candidates: false }
 export const EXTRA_CAPACITY = 2000
 
+// 격자 원본에는 도형과 식별자만 있다. 관외 유입·유출 비율은 권역 단위로만 적용한다.
+export function mobilityDemand(zone, demand, week) {
+  const entry = zone.flow[week]
+  const index = entry?.index ?? 100
+  const population = Math.round(demand * index / 100)
+  return {index, population, week:entry?.week ?? null,
+    difference:(population - demand) * zone.cells.length}
+}
+
 export function candidateSites(zone) {
   return zone.candidates.map((i, n) => ({
     id: 'candidate-' + i, name: '가상 후보지 ' + (n + 1),
@@ -97,8 +106,8 @@ export function simulate(zone, shelters, options = {}) {
   const additions = cfg.candidates ? candidateSites(zone) : []
   const limits = new Map([...shelters, ...additions]
     .filter(s => s.id !== cfg.closed && s.capacity > 0).map(s => [s.id, s.capacity]))
-  const index = zone.flow[cfg.week]?.index ?? 100
-  const population = Math.round(cfg.demand * index / 100)
+  const mobility = mobilityDemand(zone,cfg.demand,cfg.week)
+  const {index,population} = mobility
   const arrivals = Array(cfg.minutes + 1).fill(0)
   const occupancy = new Map()
   let reachable = 0, assigned = 0, road = 0
@@ -131,13 +140,32 @@ export function simulate(zone, shelters, options = {}) {
   for (let t = 1; t < arrivals.length; t++) arrivals[t] += arrivals[t - 1]
   const total = population * cells.length
   return {total, assigned, unreachable: total - reachable, unassigned: total - assigned, road,
-    reachable, cells, arrivals, occupancy, additions, index,
+    reachable, cells, arrivals, occupancy, additions, index, mobility,
     p90: assigned ? arrivals.findIndex(count => count >= assigned * 0.9) : null}
 }
 
 export function frame(result, minute) {
-  return result.cells.map(({lon, lat, size, population, paths}) => {
+  return result.cells.map(({lon, lat, size, population, paths, served}) => {
     const arrived = paths.reduce((n, r) => n + (r.minutes <= minute ? r.people : 0), 0)
-    return {lon, lat, size, value: population ? 1 - arrived / population : 0, population, arrived}
+    return {lon, lat, size, value: population ? 1 - arrived / population : 0, population, arrived,
+      travelling:served-arrived, unassigned:population-served}
   })
+}
+
+// 선은 격자와 배정 시설의 관계만 나타낸다. 도착 시간은 배정에 사용한 이동 비용을 따른다.
+export function movementFrame(result, sites, minute) {
+  const byId = new Map(sites.map(site => [site.id,site]))
+  const movements = []
+  for (const cell of result.cells) {
+    for (const path of cell.paths) {
+      if (minute >= path.minutes) continue
+      const to = byId.get(path.id)
+      if (!to) continue
+      const progress = Math.max(minute,0) / path.minutes
+      const lon = cell.lon + (to.lon-cell.lon)*progress
+      const lat = cell.lat + (to.lat-cell.lat)*progress
+      movements.push({from:cell, to, lon, lat, people:path.people, progress})
+    }
+  }
+  return movements
 }

@@ -63,6 +63,26 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
   const points = scene.primitives.add(new C.PointPrimitiveCollection())
   const labels = scene.primitives.add(new C.LabelCollection())
   const poles = scene.primitives.add(new C.PolylineCollection())
+  const trails = scene.primitives.add(new C.PolylineCollection())
+  const travellers = scene.primitives.add(new C.PointPrimitiveCollection())
+  let previousMovements
+  function updateMovements(groups) {
+    if (groups === previousMovements) return
+    previousMovements = groups
+    trails.removeAll()
+    travellers.removeAll()
+    for (const {from, to, lon, lat, people, progress} of groups) {
+      const arcHeight = Math.min(130, 10000 * Math.hypot(to.lon-from.lon,to.lat-from.lat))
+      const altitude = t => 4 + 4 * t * (1-t) * arcHeight
+      const positions = Array.from({length:9}, (_,i) => {
+        const t = i / 8
+        return point(from.lon+(to.lon-from.lon)*t,from.lat+(to.lat-from.lat)*t,altitude(t))
+      })
+      trails.add({positions,width:1.6,material:C.Material.fromType('Color',{color:color('#063955').withAlpha(.7)})})
+      travellers.add({position:point(lon,lat,altitude(progress)),color:color('#006776'),
+        pixelSize:people < 100 ? 7 : people < 500 ? 10 : 13,outlineColor:C.Color.WHITE,outlineWidth:1.5})
+    }
+  }
   const rectangles = []
   const pickedCells = new Map()
   let previousGrid, previousPins = [], pending
@@ -116,6 +136,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
     setImagery(input.imagery)
     network.show = input.showNetwork
     updateCells(showGrid ? cells : null)
+    updateMovements(input.movements)
     scene.requestRender()
     const signature = [lastView, shelters, selectedId, closedIds, showShelters, userLocation]
     if (signature.every((part, index) => part === previousPins[index])) return

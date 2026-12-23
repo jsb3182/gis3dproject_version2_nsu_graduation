@@ -8,6 +8,9 @@ const emit = defineEmits(['simulate', 'info'])
 const analysis = computed(() => a.tab === 'analysis')
 const stats = computed(() => analysis.value ? a.reference : a.result)
 const delta = computed(() => stats.value.assigned - a.reference.assigned)
+const movement = computed(() => stats.value.mobility)
+const history = computed(() => a.area.flow.map((row,i)=>({...row,i})).reverse())
+const peak = computed(() => Math.max(100,...history.value.map(row=>row.index)))
 const cfg = a.config
 watch(cfg, () => {
   a.playing = false
@@ -20,12 +23,13 @@ function exportSummary() {
   const rows = [
     ['연구용 모의실험', a.area.name], ['기준 주차', a.area.flow[cfg.week]?.week || '이동지수 제외'],
     ['유입 유출 지수', r.index], ['격자당 기본 수요', cfg.demand], ['이동시간 한도(분)', cfg.minutes],
+    ['지수 반영 후 격자당 모의 인구',r.mobility.population], ['관외 이동 반영 전후 수요 차이',r.mobility.difference],
     ['속도(km/h)', cfg.speed], ['배정 방식', cfg.strategy], ['폐쇄 가정 시설 관리번호', analysis.value ? '' : cfg.closed],
     ['가상 후보지 수', r.additions.length], ['모의 인구', r.total], ['시간 내 도달 가능', r.reachable],
     ['배정', r.assigned], ['미배정', r.unassigned], ['도로망 근사 배정', r.road],
     ['거리 추정 배정', r.assigned - r.road], ['기준안 대비 배정 증감', delta.value],
-    ['모델', 'v1 / 500m 격자 / 실제 유동인구 및 대피 안내가 아님'],
-    [], ['경과 시간(분)', '누적 도착 인원'], ...r.arrivals.map((v, i) => [i, v])
+    ['모델', 'v2 / 500m 격자 / 시군구 이동 지수를 적용한 모의 수요'],
+    [], ['경과 시간(분)', '누적 도착 인원','이동 중','미배정'], ...r.arrivals.map((v, i) => [i, v,r.assigned-v,r.unassigned])
   ]
   const file = new Blob(['\uFEFF' + rows.map(row => row.join(',')).join('\r\n')], {type: 'text/csv;charset=utf-8'})
   const link = document.createElement('a')
@@ -42,7 +46,7 @@ function exportSummary() {
       <h1>{{analysis ? '지역 분석' : '대피 시뮬레이션'}}</h1>
       <button class="quiet" @click="a.resetSim"><RotateCcw :size="14"/>초기화</button>
     </div>
-    <p class="research-note">시설 반경 2km 내 500m 격자에 가상 인구를 배치한 연구용 결과입니다.</p>
+    <p class="research-note">시설 반경 2km 내 500m 격자에 시군구 이동 지수를 적용한 모의실험입니다.</p>
     <label class="select-field large">
       <select v-model="a.zone" aria-label="분석 지역">
         <option v-for="(v,k) in a.regions" :key="k" :value="k">{{v.name}} · 시설 {{a.groups[k].length}}곳</option>
@@ -89,12 +93,26 @@ function exportSummary() {
         <div class="select-field"><select id="density" v-model.number="cfg.demand"><option v-for="v in [100,250,500,1000,2000]" :key="v" :value="v">{{num(v)}}명</option></select><ChevronDown/></div>
       </div>
     </div>
-    <label for="weight" class="field-label">관외 이동 지수</label>
+    <label for="weight" class="field-label">유동인구 반영 · 주간 관외 이동 지수</label>
     <div class="select-field"><select id="weight" v-model.number="cfg.week">
       <option :value="-1">적용 안 함 · 100</option>
       <option v-for="(f,i) in a.area.flow" :key="f.week" :value="i">{{formatWeek(f.week)}} · {{f.index}}</option>
     </select><ChevronDown/></div>
-    <p class="hint">시군구 유입 건수를 유출 건수로 나눈 지수입니다. 100이면 기준 인구를 그대로 씁니다.</p>
+    <div class="mobility" v-if="history.length">
+      <div class="week-bars" role="group" aria-label="주차별 이동 지수 선택">
+        <button v-for="row in history" :key="row.week" :aria-pressed="row.i === cfg.week"
+          :title="formatWeek(row.week) + ' · ' + row.index" :aria-label="formatWeek(row.week) + ' 지수 ' + row.index"
+          @click="cfg.week = row.i"><i :style="{height:(row.index/peak*100)+'%'}"></i></button>
+        <span :style="{bottom:(100/peak*100)+'%'}"></span>
+      </div>
+      <div class="week-ends"><span>{{formatWeek(history[0].week)}}</span><span>점선 기준 100</span><span>{{formatWeek(history.at(-1).week)}}</span></div>
+      <div class="mobility-result" aria-live="polite">
+        <span>격자당 <b>{{num(movement.population)}}명</b></span>
+        <span>총수요 증감 <b>{{movement.difference>0?'+':''}}{{num(movement.difference)}}명</b></span>
+      </div>
+    </div>
+    <p class="hint">시군구 관외 유입 건수 ÷ 유출 건수 × 100을 적용합니다. 실제 격자별 체류 인구는 알 수 없습니다.</p>
+    <p class="hint" v-if="!analysis">재생 중 청록색 점은 이동 그룹입니다. 선은 배정 방향을 나타내며 실제 보행 경로와 다릅니다.</p>
     <label for="method" class="field-label">인원 배정 방식</label>
     <div class="select-field"><select id="method" v-model="cfg.strategy">
       <option value="capacity">수용 정원 내 최대 배정</option>

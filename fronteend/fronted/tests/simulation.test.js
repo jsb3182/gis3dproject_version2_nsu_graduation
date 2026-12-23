@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { simulate, frame } from '../src/atlas/simulation.js'
+import { simulate, frame, movementFrame, mobilityDemand } from '../src/atlas/simulation.js'
 import { indexShelters, distance, km } from '../src/atlas/locations.js'
 
 const read = name => JSON.parse(readFileSync(new URL('../public/data/' + name + '.json', import.meta.url)))
@@ -64,3 +64,35 @@ for (const [key, zone] of Object.entries(regions)) {
     }
   })
 }
+
+test('12주 시군구 이동 지수와 미적용 수요 차이를 3개 권역 모두에서 검산한다', () => {
+  for (const zone of Object.values(regions)) {
+    assert.equal(zone.flow.length,12)
+    assert.equal(mobilityDemand(zone,500,-1).difference,0)
+    for (const [i,m] of zone.flow.entries()) {
+      const row=mobilityDemand(zone,500,i)
+      assert.equal(row.population,Math.round(m.index*5))
+      assert.equal(row.difference,(row.population-500)*zone.cells.length)
+      assert.equal(row.week,m.week)
+    }
+  }
+})
+
+test('2D·3D 공통 이동 그룹과 도착·미배정 인구는 모든 분에서 총수요와 일치한다',()=>{
+  for(const [code,zone] of Object.entries(regions)) {
+    const local=sites.filter(site=>site.region===code)
+    for (const strategy of ['capacity','huff']) {
+      const run=simulate(zone,local,{strategy,week:3,candidates:true,closed:local[0].id})
+      for(const [t,arrived] of run.arrivals.entries()) {
+        const cells=frame(run,t)
+        const groups=movementFrame(run,[...local,...run.additions],t)
+        const count=groups.reduce((n,g)=>n+g.people,0)
+        assert.equal(count+arrived+run.unassigned,run.total)
+        assert.equal(cells.reduce((n,c)=>n+c.travelling,0),count)
+        assert.ok(cells.every(c=>c.population===c.travelling+c.arrived+c.unassigned))
+        assert.ok(groups.every(g=>g.progress>=0 && g.progress<1 && g.to.id!==local[0].id &&
+          Number.isFinite(g.lon) && Number.isFinite(g.lat)))
+      }
+    }
+  }
+})

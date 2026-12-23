@@ -1,6 +1,6 @@
 import { computed, shallowRef, ref, reactive } from 'vue'
 import { defineStore } from 'pinia'
-import { BASE, simulate, frame } from './simulation.js'
+import { BASE, simulate, frame, movementFrame } from './simulation.js'
 import { DEFAULT_ZONE, HOME, distance, indexShelters, normalize } from './locations.js'
 
 async function read(name) {
@@ -16,7 +16,7 @@ export const useAtlas = defineStore('atlas', () => {
   const province = ref(''), district = ref(''), query = ref(''), onlyBelow = ref(false)
   const zone = ref(DEFAULT_ZONE), config = reactive({...BASE}), minute = ref(BASE.minutes)
   const selectedId = ref(null), focus = shallowRef(null), gridVisible = ref(true)
-  const pinsVisible = ref(true), playing = ref(false)
+  const pinsVisible = ref(true), playing = ref(false), showMovements = ref(true)
   const provinces = computed(() => [...new Set(shelters.value.map(s => s.province))])
   const districts = computed(() => [...new Set(shelters.value.filter(s => s.province === province.value)
     .map(s => s.district))].sort((a, b) => a.localeCompare(b, 'ko')))
@@ -49,6 +49,8 @@ export const useAtlas = defineStore('atlas', () => {
     return frame(result.value, minute.value)
   })
   const closed = computed(() => tab.value === 'sim' && config.closed ? [config.closed] : [])
+  const movements = computed(() => tab.value === 'sim' && result.value && showMovements.value
+    ? movementFrame(result.value,visible.value,minute.value) : [])
   const comparisons = computed(() => Object.entries(regions.value).map(([key, item]) => ({
     key, name: item.name, count: groups.value[key].length,
     stats: simulate(item, groups.value[key], {week: config.week, minutes: config.minutes,
@@ -84,11 +86,12 @@ export const useAtlas = defineStore('atlas', () => {
   }
   function resetSim() {
     playing.value = false
+    showMovements.value = true
     Object.assign(config, BASE)
     minute.value = BASE.minutes
   }
   return {shelters, regions, loading, failed, simulationError, tab, mode, view, location,
     province, district, query, onlyBelow, zone, config, minute, selectedId, focus, gridVisible, pinsVisible,
     playing, provinces, districts, filtered, ordered, groups, area, sites, result, reference, visible,
-    selected, cells, closed, comparisons, load, resetSearch, select, resetSim}
+    selected, cells, closed, movements, showMovements, comparisons, load, resetSearch, select, resetSim}
 })
