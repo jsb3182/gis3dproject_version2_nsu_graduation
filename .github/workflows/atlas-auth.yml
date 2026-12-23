@@ -1,0 +1,75 @@
+name: 대피지도 가입 메일과 게시판 통합 검사
+on:
+  push:
+    branches: [codex/atlas-release]
+    paths:
+      - 'supabase/config.toml'
+      - 'supabase/smtp/**'
+      - 'supabase/Set-AtlasSmtp.ps1'
+      - 'fronteend/fronted/scripts/check-mail-flow.mjs'
+      - 'fronteend/fronted/src/api/community.js'
+      - 'fronteend/fronted/package-lock.json'
+      - 'db/migrations/**'
+      - '.github/workflows/atlas-auth.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  signup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            supabase
+            db/migrations
+            fronteend/fronted
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: fronteend/fronted/package-lock.json
+      - run: npm ci --ignore-scripts --no-fund
+        working-directory: fronteend/fronted
+      - name: SMTP 설정 범위 검사 및 로컬 전용 스택 준비
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, tomllib, shutil
+          root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'atlas-mail' / 'supabase'
+          root.mkdir(parents=True)
+          smtp = tomllib.loads(pathlib.Path('supabase/smtp/supabase/config.toml').read_text())
+          assert smtp['project_id']=='shelter-atlas' and set(smtp['auth'])=={'email','rate_limit'}
+          assert list(smtp['auth']['email'])==['smtp']
+          assert 0 < smtp['auth']['rate_limit']['email_sent'] <= 10
+          cfg = smtp['auth']['email']['smtp']
+          assert cfg['host']=='smtp-relay.brevo.com' and cfg['port']==587 and cfg['enabled']
+          assert cfg['pass']=='env(ATLAS_SMTP_KEY)'
+          text = pathlib.Path('supabase/config.toml').read_text().split('[functions.')[0]
+          assert tomllib.loads(text)['auth']['email']['enable_confirmations'] is True
+          assert 'smtp' not in text
+          text = text.replace('"shelter-atlas"', '"atlas-mail-test"')
+          text = text.replace('https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/', 'http://127.0.0.1:3000/')
+          text += '\nmax_frequency = "1s"\n\n[local_smtp]\nenabled = true\nport = 54324\n'
+          assert tomllib.loads(text)['auth']['email']['max_frequency']=='1s'
+          (root / 'config.toml').write_text(text)
+          shutil.copytree('db/migrations',root/'migrations')
+          PY
+      - name: 로컬 Supabase로 인증 전후 로그인과 Mailpit 메일 수신·재전송·게시판 검증
+        shell: bash
+        env:
+          SUPABASE_TELEMETRY_DISABLED: '1'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/atlas-mail"
+          cli=(npx --yes supabase@3.8.0)
+          trap '"${cli[@]}" stop --no-backup >/dev/null 2>&1 || true' EXIT
+          if ! "${cli[@]}" start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >start.log 2>&1; then
+            grep -Ei 'error|failed|not found|exit|invalid|unhealthy' start.log | grep -Eiv 'password|secret|token|key|eyJ|sb_|https?://|postgresql://' | tail -15 || true
+            exit 1
+          fi
+          export LOCAL_PUBLIC
+          LOCAL_PUBLIC=$("${cli[@]}" status --output json | jq -er '.PUBLISHABLE_KEY // .ANON_KEY')
+          echo "::add-mask::$LOCAL_PUBLIC"
+          node "$GITHUB_WORKSPACE/fronteend/fronted/scripts/check-mail-flow.mjs"
