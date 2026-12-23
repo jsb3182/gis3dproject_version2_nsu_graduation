@@ -7,6 +7,7 @@ on:
       - 'supabase/smtp/**'
       - 'supabase/Set-AtlasSmtp.ps1'
       - 'fronteend/fronted/scripts/check-mail-flow.mjs'
+      - 'fronteend/fronted/scripts/member-check.mjs'
       - 'fronteend/fronted/src/api/community.js'
       - 'fronteend/fronted/package-lock.json'
       - 'db/migrations/**'
