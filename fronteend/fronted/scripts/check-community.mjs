@@ -6,7 +6,7 @@ import { tileBase, mapSources } from '../src/atlas/map/basemap.js'
 const backend = communityMode(process.env)
 if (backend === 'supabase') {
   await checkSignupPolicy(process.env.VITE_ATLAS_SUPABASE_URL, process.env.VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY)
-  console.log('Supabase 이메일 가입 허용 및 이메일 확인 필수 설정 검증 완료')
+  console.log('Supabase 이메일 가입 허용 및 가입 직후 로그인 설정 검증 완료')
   const url = new URL('/rest/v1/rpc/atlas_feed',process.env.VITE_ATLAS_SUPABASE_URL)
   const result = await probe(url,{
     method:'POST',

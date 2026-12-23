@@ -14,7 +14,7 @@ export async function probe(url, options, request = fetch, wait = pause) {
   }
 }
 
-// 로그인 없이 공개되는 설정만 확인한다. SMTP 연결이나 실제 메일 수신을 판정할 수는 없다.
+// 실사용자를 만들지 않고 공개 설정에서 가입 직후 세션 발급 여부를 확인한다.
 export async function checkSignupPolicy(endpoint, publicKey, request = fetch) {
   const response = await probe(new URL('/auth/v1/settings', endpoint), {
     headers: {apikey: publicKey}
@@ -24,7 +24,7 @@ export async function checkSignupPolicy(endpoint, publicKey, request = fetch) {
   if (settings?.disable_signup !== false || settings.external?.email !== true) {
     throw new Error('Supabase 이메일 회원가입 허용 여부를 확인하세요.')
   }
-  if (settings.mailer_autoconfirm !== false) {
-    throw new Error('Supabase 가입 이메일 확인이 필수인지 확인하세요.')
+  if (settings.mailer_autoconfirm !== true) {
+    throw new Error('Supabase 가입 직후 로그인 설정을 확인하세요.')
   }
 }

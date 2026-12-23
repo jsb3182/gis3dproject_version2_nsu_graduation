@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {communityMode, emailReturn, supabaseCommunity, springCommunity} from '../src/api/community.js'
+import {communityMode, supabaseCommunity, springCommunity} from '../src/api/community.js'
 
 test('Pages는 공개용 키만 허용하고 잘못된 연결을 거부한다', () => {
   const config = {VITE_ATLAS_SUPABASE_URL:'https://'+'a'.repeat(20)+'.supabase.co',
@@ -55,29 +55,19 @@ test('Spring 요청은 로그인 전후의 서로 다른 CSRF 토큰을 사용�
   assert.deepEqual(seen,[['/login','t1','same-origin'],['/api/posts','t2','same-origin'],['/logout','t3','same-origin']])
 })
 
-test('가입과 인증 메일 재전송은 동일한 Pages 경로만 사용하고 오류를 숨기지 않는다', async t => {
-  globalThis.location = new URL('https://demo.invalid/map/?code=old#board')
-  t.after(()=>{delete globalThis.location})
+test('가입은 이메일과 비밀번호, 공개 닉네임만 전달하고 세션을 바로 확인한다', async () => {
+  const input = {account:'member@example.invalid',password:'test-value',nickname:'회원',role:'unused'}
   const calls = []
   const client = supabaseCommunity({auth:{
-    signUp: async params => {calls.push(params); return {data:{session:null}}},
-    resend: async params => {
-      calls.push(params)
-      return {error:Object.assign(new Error(),{code:'email_address_not_authorized'})}
-    }
+    signUp: async params => {calls.push(params); return {data:{session:{user:{id:'member'}}}}}
   }})
-  const account = 'demo@example.invalid'
-  assert.equal(await client.register({account,password:'unused',nickname:'닉네임'}),'email')
-  await assert.rejects(client.resend(account),{code:'email_address_not_authorized'})
-  assert.equal(calls[0].options.emailRedirectTo,'https://demo.invalid/map/')
-  assert.deepEqual(calls[1],{type:'signup',email:account,options:{emailRedirectTo:'https://demo.invalid/map/'}})
+  assert.equal(await client.register(input),'signed-in')
+  assert.deepEqual(calls,[{email:input.account,password:input.password,options:{data:{nickname:input.nickname}}}])
 })
 
-test('인증 링크 반환 상태는 세션을 만들지 않고 만료·정상·지도 경로만 구분한다', () => {
-  const back = tail => emailReturn(new URL('https://demo.invalid/map/'+tail))
-  assert.equal(back('?code=abc'),'confirm')
-  assert.equal(back('#access_token=abc&type=signup'),'confirm')
-  assert.equal(back('#error_code=otp_expired&error_description=sample'),'invalid')
-  assert.equal(back('?error=access_denied&code=abc'),'invalid')
-  for (const page of ['#login','#board','#sim','#analysis','']) assert.equal(back(page),null)
+test('가입 세션이 없거나 이메일이 중복되면 로그인 성공으로 처리하지 않는다', async () => {
+  for (const result of [{data:{session:null}},{data:{session:{}}},{error:{code:'user_already_exists'}}]) {
+    const client = supabaseCommunity({auth:{signUp:async()=>result}})
+    await assert.rejects(client.register({}),{code:result.error?.code ?? 'signup_session_missing'})
+  }
 })

@@ -11,7 +11,7 @@ import AtlasMap from './map/AtlasMap.vue'
 import SearchPanel from './SearchPanel.vue'
 import ResearchPanel from './ResearchPanel.vue'
 import Community from './Community.vue'
-import { communityMode, emailReturn } from '../api/community.js'
+import { communityMode } from '../api/community.js'
 
 const community = ref(), member = shallowRef(null)
 const tileEndpoint = tileBase({
@@ -31,9 +31,6 @@ const provider = communityMode({
   VITE_ATLAS_SUPABASE_URL:import.meta.env.VITE_ATLAS_SUPABASE_URL,
   VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY:import.meta.env.VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY
 })
-
-const confirmation = provider === 'supabase' && emailReturn(location)
-if (confirmation) history.replaceState(null, '', location.pathname)
 
 const a = useAtlas()
 const tabs = [{id: 'map', title: '지도 탐색', icon: MapIcon}, {id: 'analysis', title: '지역 분석', icon: BarChart3},
@@ -180,11 +177,7 @@ onMounted(async () => {
   window.addEventListener('popstate', restoreTab)
   window.addEventListener('keydown', keyboard)
   await a.load()
-  if (confirmation) {
-    community.value.open('login',confirmation === 'invalid'
-      ? '인증 링크가 만료됐거나 사용할 수 없습니다. 가입한 이메일을 입력하고 인증 메일을 다시 받아 주세요.'
-      : '이메일 확인 링크로 돌아왔습니다. 가입한 이메일로 로그인해 주세요.')
-  } else if (location.hash) restoreTab()
+  if (location.hash) restoreTab()
 })
 onUnmounted(() => {
   clearTimeout(searchTimer)

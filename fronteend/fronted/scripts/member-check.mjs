@@ -1,36 +1,31 @@
 import {randomBytes} from 'node:crypto'
 
-// Mailpit 검사와 운영 점검이 같은 공개 회원 API를 호출한다. 메일함 접근은 호출자가 맡는다.
-export async function verifyMember({user, guest, account, password, confirmEmail, progress}) {
+// 관리자 API 없이 가입 직후의 세션과 다시 로그인한 세션을 각각 확인한다.
+export async function verifyMember({user, guest, account, password, progress}) {
   const run = randomBytes(6).toString('hex')
   const nickname = '가입점검' + run
   const title = '게시판 기능 점검 ' + run
   const verify = valid => { if (!valid) throw new Error('검증 결과 불일치') }
   let id, loggedIn = false
   try {
-    progress('인증 메일 가입 신청')
+    progress('가입 직후 세션과 공개 닉네임 확인')
     const state = await user.register({account,password,nickname})
     loggedIn = state === 'signed-in'
-    verify(state === 'email' && !await user.current())
-    progress('인증 전 로그인 차단')
-    try {
-      await user.login({account,password})
-      loggedIn = true
-    } catch (error) {
-      if (error.code !== 'email_not_confirmed') throw error
-    }
-    verify(!loggedIn && !await user.current())
-    await confirmEmail()
-    progress('인증 후 로그인과 신규 회원 확인')
+    verify(loggedIn)
+    const member = await user.current()
+    verify(member?.id && member.label === nickname && !await guest.current())
+    progress('로그아웃 후 같은 계정으로 다시 로그인')
+    await user.logout()
+    loggedIn = false
+    verify(!await user.current())
     await user.login({account,password})
     loggedIn = true
-    // 기존 계정이면 공개 글을 쓰지 않는다.
-    verify((await user.current())?.label === nickname)
+    verify((await user.current())?.id === member.id)
     progress('테스트 글 등록과 비회원 조회')
     id = await user.create({title,content:'가입 후 게시판 동작을 확인하고 있습니다.'})
     verify((await user.read(id)).mine && !(await guest.read(id)).mine)
-    const find = async () => (await guest.list(title,0)).items.some(item=>item.id === id)
-    verify(await find())
+    const find = async postId => (await guest.list(title,0)).items.some(item=>item.id === postId)
+    verify(await find(id))
     progress('작성자 수정과 공개 내용 확인')
     const content = '게시판 수정 기능을 확인하고 있습니다.'
     await user.edit(id,{title,content})
@@ -39,7 +34,7 @@ export async function verifyMember({user, guest, account, password, confirmEmail
     await user.remove(id)
     const deleted = id
     id = null
-    verify(!(await guest.list(title,0)).items.some(item=>item.id === deleted))
+    verify(!await find(deleted))
   } finally {
     // 중간 단계가 실패해도 이번 요청이 돌려준 글 ID만 정리한다.
     try {

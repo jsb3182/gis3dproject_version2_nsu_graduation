@@ -3,19 +3,19 @@ import assert from 'node:assert/strict'
 import {verifyMember} from '../scripts/member-check.mjs'
 
 function fixture() {
-  let confirmed = false, session = null, nickname, saved
+  let session = null, nickname, saved
   const events = []
   const user = {
     async register(input) {
       events.push('register')
       nickname = input.nickname
-      return 'email'
+      session = {id:'new-member',label:nickname}
+      return 'signed-in'
     },
     async current() {return session},
     async login() {
       events.push('login')
-      if (!confirmed) throw Object.assign(new Error(),{code:'email_not_confirmed'})
-      session = {label:nickname}
+      session = {id:'new-member',label:nickname}
     },
     async logout() {events.push('logout'); session = null},
     async create(data) {
@@ -36,28 +36,29 @@ function fixture() {
     }
   }
   const guest = {
+    async current() {return null},
     async read() {return {...saved,mine:false}},
     async list() {return {items:[{id:'unrelated'},...(saved ? [saved] : [])]}}
   }
-  const input = {user,guest,progress:()=>{},confirmEmail:async()=>{events.push('confirm');confirmed=true}}
+  const input = {user,guest,progress:()=>{}}
   return {events,input}
 }
 
-test('운영 점검은 메일 확인을 기다리고 새로 만든 글만 수정·삭제한다',async()=>{
+test('가입 즉시 로그인하고 세션을 종료한 뒤 다시 로그인해 새로 만든 글만 수정·삭제한다',async()=>{
   const {input,events} = fixture()
   await verifyMember(input)
-  assert.deepEqual(events,['register','login','confirm','login','create','edit','remove','logout'])
+  assert.deepEqual(events,['register','logout','login','create','edit','remove','logout'])
 })
 
-test('인증 전 로그인 허용이나 인증 취소 시 게시판을 수정하지 않는다',async()=>{
+test('가입 세션이 없거나 재로그인에 실패하면 게시판을 수정하지 않는다',async()=>{
   const first = fixture()
-  first.input.user.login = async()=>{}
+  first.input.user.register = async()=>null
   await assert.rejects(verifyMember(first.input))
-  assert.deepEqual(first.events,['register','logout'])
+  assert.deepEqual(first.events,[])
   const second = fixture()
-  second.input.confirmEmail = async()=>{throw new Error('취소')}
-  await assert.rejects(verifyMember(second.input),/취소/)
-  assert.deepEqual(second.events,['register','login'])
+  second.input.user.login = async()=>{throw new Error('로그인 실패')}
+  await assert.rejects(verifyMember(second.input),/로그인 실패/)
+  assert.deepEqual(second.events,['register','logout'])
 })
 
 test('글 작성 이후 조회가 실패해도 이번 글을 정리하고 로그아웃한다', async()=>{

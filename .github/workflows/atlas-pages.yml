@@ -83,14 +83,13 @@ jobs:
             exit 1
           fi
           python -m webgis.tiles --port 18087
-      - name: 이메일 가입 정책과 공개 게시판·브이월드 연결 확인
+      - name: 가입 직후 로그인 설정과 공개 게시판·브이월드 연결 확인
         run: node scripts/check-community.mjs
         env: &atlas_env
           PAGES_BASE: /${{ github.event.repository.name }}/
           VITE_ATLAS_SUPABASE_URL: ${{ vars.ATLAS_SUPABASE_URL }}
           VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY: ${{ vars.ATLAS_SUPABASE_PUBLISHABLE_KEY }}
           VITE_ATLAS_GEOSERVER_ORIGIN: ${{ vars.ATLAS_GEOSERVER_ORIGIN }}
-          VITE_ATLAS_EMAIL_DELIVERY: ${{ vars.ATLAS_EMAIL_DELIVERY }}
           VITE_ATLAS_VWORLD: ${{ vars.ATLAS_VWORLD_ENABLED }}
       - name: 원격 GeoServer 준비 상태·QGIS 연결 주소·두 좌표계의 PNG와 CORS 검사
         if: vars.ATLAS_GEOSERVER_ORIGIN != ''

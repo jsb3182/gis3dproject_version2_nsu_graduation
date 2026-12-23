@@ -5,13 +5,13 @@ project_id = "shelter-atlas"
 site_url = "https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/"
 minimum_password_length = 10
 
-# 가입 전 표시 이름을 확인하고 실제 메일 인증을 유지한다.
+# 가입 전 표시 이름과 이메일 형식을 검사한다. 주소 소유 여부는 확인하지 않는다.
 [auth.hook.before_user_created]
 enabled = true
 uri = "pg-functions://postgres/atlas_board/check_login_id"
 
 [auth.email]
-enable_confirmations = true
+enable_confirmations = false
 
 [functions.atlas-vworld]
 enabled = true

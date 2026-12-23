@@ -4,7 +4,7 @@ import {checkSignupPolicy, probe} from '../scripts/probe.mjs'
 
 test('공개 가입 정책 검사는 계정을 만들거나 메일을 보내지 않는다', async () => {
   const endpoint = 'https://example.invalid'
-  const valid = {disable_signup:false, external:{email:true}, mailer_autoconfirm:false}
+  const valid = {disable_signup:false, external:{email:true}, mailer_autoconfirm:true}
   const check = settings => checkSignupPolicy(endpoint,'public',async (url,opts) => {
     assert.equal(url.href,endpoint+'/auth/v1/settings')
     assert.equal(opts.method ?? 'GET','GET')
@@ -17,8 +17,8 @@ test('공개 가입 정책 검사는 계정을 만들거나 메일을 보내지 
   for (const settings of [null, {}, {...valid,disable_signup:true}, {...valid,external:{email:false}}]) {
     await assert.rejects(check(settings),/이메일 회원가입/)
   }
-  for (const mailer_autoconfirm of [undefined,true,'false']) {
-    await assert.rejects(check({...valid,mailer_autoconfirm}),/이메일 확인이 필수/)
+  for (const mailer_autoconfirm of [undefined,false,'true']) {
+    await assert.rejects(check({...valid,mailer_autoconfirm}),/가입 직후 로그인/)
   }
   await assert.rejects(checkSignupPolicy(endpoint,'public',async () => new Response('',{status:401})),/HTTP 401/)
 })
