@@ -101,7 +101,18 @@ function chooseTab(id, update = true, fitArea = true) {
   a.pinsVisible = a.gridVisible = true
   if (fitArea) fit()
 }
-function restoreTab() { chooseTab(location.hash.substring(1) || 'map', false) }
+function restoreTab() {
+  const page = location.hash.slice(1)
+  if (provider !== 'off' && ['board','signup','login'].includes(page)) {
+    // 회원 창을 닫으면 사용 중이던 지도/분석/시뮬레이션 주소로 돌아간다.
+    const background = a.tab === 'map' ? '' : '#' + a.tab
+    history.replaceState(null, '', location.pathname + location.search + background)
+    community.value.open(page === 'board' ? 'list' : page)
+    return
+  }
+  community.value?.closeForNavigation()
+  chooseTab(page || 'map', false)
+}
 function requestLocation() {
   if (!navigator.geolocation) return notify('위치 기능을 사용할 수 없습니다. 주소로 검색해 주세요.')
   if (locating.value) return
@@ -173,10 +184,6 @@ onMounted(async () => {
     community.value.open('login',confirmation === 'invalid'
       ? '인증 링크가 만료됐거나 사용할 수 없습니다. 가입한 이메일을 입력하고 인증 메일을 다시 받아 주세요.'
       : '이메일 확인 링크로 돌아왔습니다. 가입한 이메일로 로그인해 주세요.')
-  } else if (provider !== 'off' && ['#board','#signup','#login'].includes(location.hash)) {
-    const page = location.hash.slice(1)
-    history.replaceState(null,'',location.pathname)
-    community.value.open(page === 'board' ? 'list' : page)
   } else if (location.hash) restoreTab()
 })
 onUnmounted(() => {

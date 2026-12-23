@@ -82,8 +82,15 @@ async function list(index = 0, search = filter.value, notice = '') {
   loaded = true
   show('list',notice)
 }
+// 같은 탭의 주소 이동으로 작성 내용이나 확인 중인 작업을 잃지 않게 한다.
+function navigationBlocked() {
+  return busy.value || ['create','edit','discard','remove'].includes(screen.value)
+}
+function closeForNavigation() {
+  if (dialog.value.open && !navigationBlocked()) dialog.value.close()
+}
 async function open(initial = 'list', notice = '') {
-  if (dialog.value.open) return
+  if (dialog.value.open && navigationBlocked()) return
   loaded = false
   items.value = []
   page.value = 0
@@ -92,7 +99,7 @@ async function open(initial = 'list', notice = '') {
   selected.value = null
   afterLogin = 'list'
   show(initial,notice)
-  dialog.value.showModal()
+  if (!dialog.value.open) dialog.value.showModal()
   await run(async () => {
     session(await client.current())
     if (initial === 'list') await list(0,'',notice)
@@ -180,7 +187,7 @@ async function remove() {
   loaded = false
   await list(page.value,filter.value,'게시글을 삭제했습니다.')
 }
-defineExpose({open})
+defineExpose({open,closeForNavigation})
 </script>
 
 <template>
