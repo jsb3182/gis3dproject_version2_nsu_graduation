@@ -62,6 +62,15 @@ pwsh -NoProfile -File .\backend\gisgraduation_version2_backend\Stop-Atlas.ps1
 pwsh -NoProfile -File .\supabase\Set-AtlasSmtp.ps1 -Apply
 ```
 
+| 입력 단계 | 확인할 화면 | 입력할 값 |
+| --- | --- | --- |
+| 1/4 | 이번 실행에서 열린 Supabase 인증 창 | CLI가 요청할 때만 새 인증 코드를 콘솔에 입력한다. |
+| 2/4 | Brevo 발신자 목록 | 인증된 발신자 이메일 |
+| 3/4 | [Brevo SMTP 설정](https://app.brevo.com/settings/keys/smtp) | SMTP 로그인 이메일 |
+| 4/4 | 같은 설정의 SMTP 키 발급 화면 | 대피지도 전용 SMTP 키 |
+
+Brevo 입력 단계에서 빈칸으로 Enter를 누르면 원격 적용을 취소한다. 문의할 때는 단계 번호만 공유한다. [Brevo 키 관리 안내](https://help.brevo.com/hc/en-us/articles/7959631848850-Create-and-manage-your-SMTP-keys)에 따르면 표준 키는 64자, 짧은 키는 15자다. 길이로 발급처나 유효성을 판단할 수 없다. 출처를 모르는 값은 입력하지 않는다. 공유된 값이 실제 SMTP 키로 확인되면 해당 키를 교체하고 기존 키를 폐기한다.
+
 [적용 스크립트](../supabase/Set-AtlasSmtp.ps1)는 공식 CLI로 프로젝트 이름·ID·조직·리전을 대조한다. `-Apply`를 빼면 로그인된 상태에서 대상만 확인한다. [별도 설정](../supabase/smtp/supabase/config.toml)은 `smtp-relay.brevo.com`의 587번 포트와 시간당 10건 한도만 지정한다. SMTP 키는 CLI 자식 프로세스의 환경으로 전달한다. 이 작업에서 새로 로그인한 연결은 종료한다. [공식 설정 관리 문서](https://supabase.com/docs/guides/local-development/config-as-code)에 따라 일반 배포 설정과 분리했다.
 
 ### 실제 메일 수신 검증
