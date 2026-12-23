@@ -49,10 +49,12 @@ npm run preview
 
 - `npm run dev`로 개발 서버를 연다. Pages와 동일한 하위 경로를 시험할 때는 PowerShell에서 `$env:PAGES_BASE='/gis3dproject_version2_nsu_graduation/'`를 먼저 설정하고 빌드와 미리보기를 실행한다.
 - `codex/atlas-release`에 프론트, 브이월드 함수, Python 레이어 도구·의존성, 타일 Compose 또는 [배포 워크플로](../.github/workflows/atlas-pages.yml) 변경을 푸시하면 테스트와 빌드 검사 후 `dist`만 게시한다. 문서만 수정하면 재배포하지 않는다. `main`과 `desktop`은 이 배포의 대상이 아니다.
-- GeoServer에서 미리 만든 WMTS 타일 111개와 공개 JSON을 같은 사이트에서 제공한다. [공간 데이터 생성 절차](../python/README.md)에 따라 레이어를 갱신한다. OpenStreetMap 배경지도는 브라우저가 요청하며, 표시 범위는 외부 지도 서버에 전달된다. [타일 이용 정책](https://operations.osmfoundation.org/policies/tiles/)과 [GitHub Pages 한도](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)를 점검한다. 무료 호스팅은 무중단 운영을 보장하지 않는다.
+- GeoServer에서 미리 만든 WMTS 타일 111개와 공개 JSON을 같은 사이트에서 제공한다. [공간 데이터 생성 절차](../python/README.md)에 따라 레이어를 갱신한다. 배경지도와 WMS를 요청하면 해당 지도 제공자에게 표시 범위가 전달된다. [타일 이용 정책](https://operations.osmfoundation.org/policies/tiles/)과 [GitHub Pages 한도](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)를 점검한다. 무료 호스팅은 무중단 운영을 보장하지 않는다.
 - 브라우저로 공개 주소의 `#analysis`와 `#sim`에 직접 들어가 새로고침, 레이어 전환, 후보 추가, 폐쇄 및 재생을 확인한다. 예를 들어 서북구에서 초기 조건으로 연합아파트 지하주차장 1층을 닫으면 배정이 35,420명에서 34,500명으로 줄고 후보 3곳을 더하면 40,020명이 된다. 이는 현재 데이터의 회귀 테스트 사례다.
 
 ## 서버 구성과 보안
+
+[별도 GeoServer 설치와 연결](WebGIS-상시-GeoServer.md)을 마치고 `ATLAS_GEOSERVER_ORIGIN`을 설정하면 거리 계산 근거를 WMS로 요청한다. 주소를 비우거나 서버 요청에 실패하면 정적 WMTS를 사용한다. 가입 인증 메일은 [전용 SMTP 절차](WebGIS-회원-배포.md#무료-smtp-연결)로 관리한다.
 
 GitHub Pages는 지도와 [WMTS 연결 문서](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml)를 제공한다. 분석 입력이나 생성 코드·타일이 달라지면 격리된 GeoServer가 타일을 렌더링하고 종료된다. 변경이 없으면 [체크섬](../python/webgis/tile_fingerprint.py)을 대조한 타일을 사용한다. 수동 실행하면 타일을 다시 만들고 GDAL로 연결 문서를 검사한다. 회원·게시판은 공개판에서 별도 프로젝트 `shelter-atlas`의 Supabase Auth와 RPC를 사용하고 로컬에서는 Spring 세션과 PostgreSQL을 사용한다. [가입·인증 설정 및 데이터 분리](WebGIS-회원-배포.md)를 확인한다.
 

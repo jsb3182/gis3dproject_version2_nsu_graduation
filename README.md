@@ -13,6 +13,7 @@
 - 2D와 3D에서 브이월드 일반지도 또는 위성·지명을 선택할 수 있다. 500m 격자에 12주간 시군구 유입·유출 지수를 적용한 모의 인구를 배정한다. 재생 중 보이는 선은 배정 방향이며 실제 경로와 다르다.
 - [공개판 실행·검증·복구](문서/WebGIS-배포-운영.md) · [전처리와 GeoServer 레이어 갱신](python/README.md) · [초기 개편 계획](문서/WebGIS-개편-배포-계획안.md)
 - 작업 브랜치는 `codex/atlas-release`이며, `fronteend/fronted`에서 Node.js 24로 `npm ci --ignore-scripts`와 `npm run dev`를 차례로 실행하면 된다. 키와 DB 없이 새 지도가 열린다.
+- [외부 가입 메일 설정](문서/WebGIS-회원-배포.md#무료-smtp-연결) · [독립 GeoServer 배포와 복구](문서/WebGIS-상시-GeoServer.md)
 - [회원·게시판 실행 및 Supabase 연결](문서/WebGIS-회원-배포.md) 가이드에 따라 Windows에서 `backend/gisgraduation_version2_backend/Start-Atlas.ps1`을 실행하면 [로컬 회원가입](http://127.0.0.1:8092/#signup)과 [게시판](http://127.0.0.1:8092/#board)을 사용할 수 있다. 공개판은 별도 Supabase 프로젝트 `shelter-atlas`를 쓴다. 비회원도 게시판을 조회할 수 있다. 기본 인증 메일은 프로젝트 팀 주소에만 발송된다.
 - GitHub Actions가 GeoServer에서 생성한 거리 계산 근거 레이어를 [WMTS로 공개한다](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml). 아래 졸업작품 원본 기록과 현재 운영 환경에는 차이가 있다. 실시간 알림은 제공하지 않는다.
 
