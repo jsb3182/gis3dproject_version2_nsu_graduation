@@ -29,21 +29,9 @@ const router = createRouter({
       meta: { isAuthRoute: true },
     },
     {
-      path: "/forgotpassword",
-      name: "forgotpassword",
-      component: () => import("../views/forgotpassword.vue"),
-      meta: { isAuthRoute: true },
-    },
-    {
       path: "/FindId",
       name: "FindId",
       component: () => import("../views/FindId.vue"),
-      meta: { isAuthRoute: true },
-    },
-    {
-      path: "/FindPassword",
-      name: "FindPassword",
-      component: () => import("../views/FindPassword.vue"),
       meta: { isAuthRoute: true },
     },
     // --- 사용자 서비스 ---

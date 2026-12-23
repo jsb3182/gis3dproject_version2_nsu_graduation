@@ -184,8 +184,7 @@ export default {
       return this.$route.path.startsWith('/Admin')
     },
     isAuthRoute() {
-      const authPaths = ['/login', '/sginup', '/forgotpassword', '/forgotid','/disaster']
-      return authPaths.includes(this.$route.path)
+      return this.$route.meta.isAuthRoute === true || this.$route.path === '/disaster'
     }
   },
 

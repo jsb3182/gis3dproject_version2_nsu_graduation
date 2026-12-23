@@ -43,9 +43,8 @@
           </form>
 
           <div class="mt-4 pt-3 border-top">
-            <div class="d-flex justify-content-between small mb-3">
+            <div class="text-center small mb-3">
               <router-link to="/FindId" class="text-muted text-decoration-none">아이디 찾기</router-link>
-              <router-link to="/FindPassword" class="text-muted text-decoration-none">비밀번호 찾기</router-link>
             </div>
             <p class="text-center small text-muted mb-0">
               계정이 없으신가요? 
