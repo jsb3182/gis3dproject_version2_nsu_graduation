@@ -6,6 +6,7 @@ on:
       - 'fronteend/fronted/**'
       - 'supabase/functions/atlas-vworld/**'
       - 'backend/gisgraduation_version2_backend/docker-compose.tiles.yml'
+      - 'backend/atlas-geoserver/smoke.py'
       - 'python/webgis/**'
       - 'python/requirements.txt'
       - '.github/workflows/atlas-pages.yml'
@@ -33,6 +34,7 @@ jobs:
             fronteend/fronted
             supabase/functions/atlas-vworld
             python
+            backend/atlas-geoserver
             backend/gisgraduation_version2_backend
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -81,7 +83,7 @@ jobs:
             exit 1
           fi
           python -m webgis.tiles --port 18087
-      - name: 공개 게시판·브이월드 연결 확인
+      - name: 이메일 가입 정책과 공개 게시판·브이월드 연결 확인
         run: node scripts/check-community.mjs
         env: &atlas_env
           PAGES_BASE: /${{ github.event.repository.name }}/
@@ -90,6 +92,12 @@ jobs:
           VITE_ATLAS_GEOSERVER_ORIGIN: ${{ vars.ATLAS_GEOSERVER_ORIGIN }}
           VITE_ATLAS_EMAIL_DELIVERY: ${{ vars.ATLAS_EMAIL_DELIVERY }}
           VITE_ATLAS_VWORLD: ${{ vars.ATLAS_VWORLD_ENABLED }}
+      - name: 원격 GeoServer 준비 상태·QGIS 연결 주소·두 좌표계의 PNG와 CORS 검사
+        if: vars.ATLAS_GEOSERVER_ORIGIN != ''
+        working-directory: backend/atlas-geoserver
+        env:
+          WMS_ORIGIN: ${{ vars.ATLAS_GEOSERVER_ORIGIN }}
+        run: python smoke.py "$WMS_ORIGIN"
       - name: 배포 파일과 전체 타일 검증
         run: npm run build
         env: *atlas_env
