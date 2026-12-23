@@ -1,11 +1,12 @@
+import {probe} from './probe.mjs'
 import { communityMode } from '../src/api/community.js'
 import { tileBase, mapSources } from '../src/atlas/map/basemap.js'
 
 const backend = communityMode(process.env)
 if (backend === 'supabase') {
   const url = new URL('/rest/v1/rpc/atlas_feed',process.env.VITE_ATLAS_SUPABASE_URL)
-  const result = await fetch(url,{
-    method:'POST', redirect:'error', signal:AbortSignal.timeout(15000),
+  const result = await probe(url,{
+    method:'POST',
     headers:{apikey:process.env.VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY, 'Content-Type':'application/json'},
     body:JSON.stringify({p_query:'',p_page:0})
   })
@@ -20,8 +21,8 @@ if (backend === 'supabase') {
       for (const source of mapSources(name, tiles)) {
         // Cesium이 시작할 때 쓰는 최저 단계와 상세 단계의 응답을 모두 검증한다.
         for (const xyz of [source.minZoom + '/54/24','10/873/398']) {
-          const response = await fetch(source.url.replace('{z}/{x}/{y}', xyz), {
-            headers:{Origin:origin}, signal:AbortSignal.timeout(17000), redirect:'error'
+          const response = await probe(source.url.replace('{z}/{x}/{y}', xyz), {
+            headers:{Origin:origin}
           })
           if (!response.ok || response.headers.get('x-sb-edge-region') !== 'ap-northeast-2' ||
               response.headers.get('access-control-allow-origin') !== origin ||

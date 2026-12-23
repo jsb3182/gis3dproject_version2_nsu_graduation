@@ -21,7 +21,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: fronteend/fronted
@@ -81,15 +81,16 @@ jobs:
             exit 1
           fi
           python -m webgis.tiles --port 18087
-      - name: 공개 게시판 연결과 지도 빌드 확인
-        run: |
-          node scripts/check-community.mjs
-          npm run build
-        env:
+      - name: 공개 게시판·브이월드 연결 확인
+        run: node scripts/check-community.mjs
+        env: &atlas_env
           PAGES_BASE: /${{ github.event.repository.name }}/
           VITE_ATLAS_SUPABASE_URL: ${{ vars.ATLAS_SUPABASE_URL }}
           VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY: ${{ vars.ATLAS_SUPABASE_PUBLISHABLE_KEY }}
           VITE_ATLAS_VWORLD: ${{ vars.ATLAS_VWORLD_ENABLED }}
+      - name: 배포 파일과 전체 타일 검증
+        run: npm run build
+        env: *atlas_env
       - name: 새로 생성한 WMTS 연결 문서의 GDAL 호환성 확인
         if: steps.wmts.outputs.mode == 'render'
         run: |
