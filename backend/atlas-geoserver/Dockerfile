@@ -18,7 +18,7 @@ COPY backend/atlas-geoserver/server.xml /opt/config_overrides/server.xml
 COPY backend/atlas-geoserver/gateway.py backend/atlas-geoserver/start.sh /opt/atlas/
 ENV GEOSERVER_DATA_DIR=/opt/atlas-data/ SKIP_DEMO_DATA=true RUN_UNPRIVILEGED=true \
     CONFIG_OVERRIDES_DIR=/opt/config_overrides ROOT_WEBAPP_REDIRECT=false \
-    JAVA_OPTS="-Xms96m -Xmx256m -Xss512k -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -Djava.awt.headless=true"
+    JAVA_OPTS="-Xms96m -Xmx192m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -XX:ActiveProcessorCount=2 -Djava.awt.headless=true"
 HEALTHCHECK --interval=60s --start-period=180s --timeout=12s --retries=3 \
     CMD curl -fsS --max-time 10 http://127.0.0.1:8080/healthz || exit 1
 ENTRYPOINT ["bash", "/opt/atlas/start.sh"]
