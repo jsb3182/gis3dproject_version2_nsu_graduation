@@ -1,0 +1,14 @@
+# SMTP 그룹만 전송한다. 기존 사이트 URL, 회원 테이블과 메일 인증 정책은 수정하지 않는다.
+project_id = "shelter-atlas"
+
+[auth.rate_limit]
+email_sent = 10
+
+[auth.email.smtp]
+enabled = true
+host = "smtp-relay.brevo.com"
+port = 587
+user = "env(ATLAS_SMTP_LOGIN)"
+pass = "env(ATLAS_SMTP_KEY)"
+admin_email = "env(ATLAS_VERIFIED_SENDER)"
+sender_name = "대피지도"
