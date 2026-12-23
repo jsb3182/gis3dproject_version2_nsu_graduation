@@ -1,0 +1,7 @@
+# 로컬 Supabase 작업 이름이다. 원격 프로젝트 참조값은 검증한 후 CLI에 명시한다.
+project_id = "shelter-atlas"
+
+[functions.atlas-vworld]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/atlas-vworld/index.ts"

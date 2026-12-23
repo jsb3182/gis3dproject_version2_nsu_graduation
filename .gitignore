@@ -43,3 +43,6 @@ __pycache__/
 *.gpkg
 .tmp/
 tmp/
+supabase/.temp/
+supabase/.branches/
+*.dpapi

@@ -4,6 +4,7 @@ on:
     branches: [codex/atlas-release]
     paths:
       - 'fronteend/fronted/**'
+      - 'supabase/functions/atlas-vworld/**'
       - 'backend/gisgraduation_version2_backend/docker-compose.tiles.yml'
       - 'python/webgis/**'
       - 'python/requirements.txt'
@@ -30,6 +31,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             fronteend/fronted
+            supabase/functions/atlas-vworld
             python
             backend/gisgraduation_version2_backend
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
