@@ -1,4 +1,5 @@
-import { TILE_URL, WORLD_RESOLUTION, GRID_COLORS, cellBounds, clampZoom, splitPins } from './atlasData.js'
+import { TILE_URL, WORLD_RESOLUTION, clampZoom, splitPins } from './atlasData.js'
+import { terrainGrid } from './terrainGrid.js'
 import { nativeLayers } from './vworld3d.js'
 import { buildingLayer } from './globeBuildings.js'
 import coverage from './network.json'
@@ -95,7 +96,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     Math.max(1, element.clientHeight) / (2 * Math.tan(camera.frustum.fovy / 2))
   let input, lastView, live = !!wms
   // 격자는 시각별로 갱신하고, 대피소는 카메라와 시설 조건이 바뀔 때만 다시 묶는다.
-  const trails = scene.primitives.add(new C.PolylineCollection())
+  const trails = []
   const travellers = scene.primitives.add(new C.PointPrimitiveCollection())
   const poles = scene.primitives.add(new C.PolylineCollection())
   const points = scene.primitives.add(new C.PointPrimitiveCollection())
@@ -104,14 +105,21 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
   function updateTracks(tracks) {
     if (tracks === previousTracks) return
     previousTracks = tracks
-    trails.removeAll()
+    for (const trail of trails.splice(0)) entities.remove(trail)
     const line = (coords,access=false) => {
       const positions = coords.map(([x,y])=>point(x,y,3))
       if (positions.length < 2 || positions.every(p=>C.Cartesian3.equals(p,positions[0]))) return
-      const material = access
-        ? C.Material.fromType('PolylineDash',{color:color('#cb5413'),dashLength:12})
-        : C.Material.fromType('Color',{color:color('#007580')})
-      trails.add({positions,width:access ? 2.5 : 3,material})
+      // 3D 건물 뒤의 경로는 옅게 표시하되 출발·도착 연결선은 점선으로 유지한다.
+      const tint = color(access ? '#cb5413' : '#006e79')
+      const dash = color => new C.PolylineDashMaterialProperty({color,dashLength:12})
+      const faint = tint.withAlpha(0.55)
+      trails.push(entities.add({polyline:{
+        positions, arcType:C.ArcType.NONE, width:access ? 2.5 : 4.5,
+        material:access ? dash(tint) : new C.PolylineOutlineMaterialProperty({
+          color:tint,outlineWidth:1.5,outlineColor:C.Color.WHITE.withAlpha(.82)
+        }),
+        depthFailMaterial:access ? dash(faint) : faint
+      }}))
     }
     for (const {track} of tracks) {
       line(track.road)
@@ -127,44 +135,12 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
         pixelSize:people < 100 ? 7 : people < 500 ? 10 : 13,outlineColor:C.Color.WHITE,outlineWidth:1.5})
     }
   }
-  const rectangles = []
-  const pickedCells = new Map()
+  const grid = terrainGrid(C,viewer.imageryLayers)
   let previousGrid, previousPins = [], pending
   function draw(props, useServer = live) {
     live = useServer
     input = props
     if (pending == null) pending = requestAnimationFrame(render)
-  }
-  function updateCells(cells) {
-    if (cells === previousGrid) return
-    previousGrid = cells
-    pickedCells.clear()
-    entities.suspendEvents()
-    try {
-      let index = 0
-      for (const cell of cells || []) {
-        const b = cellBounds(cell)
-        if (!b) continue
-        const key = b.extent.join(',')
-        let entry = rectangles[index]
-        if (!entry || entry.key !== key) {
-          if (entry) entities.remove(entry.entity)
-          const entity = entities.add({rectangle: {
-            coordinates: C.Rectangle.fromDegrees(...b.extent), classificationType:C.ClassificationType.TERRAIN,
-            material: color(GRID_COLORS[b.level]).withAlpha(0.5)
-          }})
-          rectangles[index] = entry = {entity, key, level: b.level}
-        } else if (entry.level !== b.level) {
-          entry.entity.rectangle.material = color(GRID_COLORS[b.level]).withAlpha(0.5)
-          entry.level = b.level
-        }
-        pickedCells.set(entry.entity.id, cell)
-        index++
-      }
-      while (rectangles.length > index) entities.remove(rectangles.pop().entity)
-    } finally {
-      entities.resumeEvents()
-    }
   }
   let heading = 0, pitch = -C.Math.toRadians(47)
   function go(pos) {
@@ -192,7 +168,11 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     network.show = input.showNetwork && !live
     if (remote) remote.show = input.showNetwork && live
     native.update(!!endpoint && input.useNative,input.showBuildings && lastView.zoom >= 14)
-    updateCells(showGrid ? cells : null)
+    const frame = showGrid ? cells : null
+    if (frame !== previousGrid) {
+      grid.update(frame)
+      previousGrid = frame
+    }
     updateTracks(input.tracks)
     updateMovements(input.movements)
     scene.requestRender()
@@ -256,7 +236,6 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     const picked = scene.pick(e.position)
     const target = picked?.id
     if (target?.group) onSelect(target.group)
-    else if (pickedCells.has(target?.id)) onCell(pickedCells.get(target.id))
     else if (target?.building) onBuilding(target.building)
     else if (native.owns(picked)) {
       const hit = scene.pickPositionSupported && scene.pickPosition(e.position)
@@ -264,8 +243,14 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
         const location = C.Cartographic.fromCartesian(hit)
         onFootprint(C.Math.toDegrees(location.longitude),C.Math.toDegrees(location.latitude))
       }
+    } else {
+      const ray = camera.getPickRay(e.position)
+      const surface = ray && scene.globe.pick(ray,scene)
+      const p = surface && C.Cartographic.fromCartesian(surface)
+      const cell = p && grid.pick(C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude))
+      if (cell) onCell(cell)
+      else onSelect([])
     }
-    else onSelect([])
   }, C.ScreenSpaceEventType.LEFT_CLICK)
   const overlay = []
   function highlight(building) {

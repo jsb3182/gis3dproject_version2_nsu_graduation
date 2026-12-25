@@ -385,7 +385,12 @@ defineExpose({
   },
   orient(turn,tilt) { scene?.orient(turn,tilt) },
   retryBuildings() { updateBuildings(true) },
-  fitRegion(points = props.shelters, maxZoom = 16) { go(fitView(points, planar.value, maxZoom)) }
+  fitRegion(points = props.shelters, maxZoom = 16, route = false) {
+    const next = fitView(points, props.mode === '3d' ? globe.value : planar.value, maxZoom)
+    // 기울어진 지도 아래쪽은 원근과 재생 막대 때문에 평면보다 보이는 범위가 좁다.
+    if (next && route && props.mode !== '2d') next.zoom -= 0.45
+    go(next)
+  }
 })
 </script>
 

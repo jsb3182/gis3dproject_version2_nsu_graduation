@@ -182,7 +182,7 @@ function routePreview(path = showcase(a.result), play = true) {
   a.minute = a.phase = 0
   open.value = false
   dismiss()
-  map.value.fitRegion(path.track.coords.map(([lon,lat])=>({lon,lat})),17)
+  map.value.fitRegion(path.track.coords.map(([lon,lat])=>({lon,lat})),17,true)
   if (play) nextTick(() => { a.playing = true })
 }
 function togglePlay() {
