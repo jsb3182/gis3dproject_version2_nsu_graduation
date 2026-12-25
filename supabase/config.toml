@@ -27,3 +27,8 @@ entrypoint = "./functions/atlas-buildings/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/atlas-vworld3d/index.ts"
+
+[functions.atlas-boundaries]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/atlas-boundaries/index.ts"

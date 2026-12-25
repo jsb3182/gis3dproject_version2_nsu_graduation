@@ -34,6 +34,11 @@ try {
   if ($LASTEXITCODE -or $public.Count -ne 1) { throw '배포용 공개 키를 확인하세요.' }
   $env:VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY = $public[0]
 
+  if (!(Test-Path -LiteralPath 'public/data/cheonan.json')) {
+    python ../../python/webgis/cheonan.py
+    if ($LASTEXITCODE) { throw '천안시 법정구역 자료 생성 실패' }
+  }
+  $env:ATLAS_REQUIRE_BOUNDARIES = '1'
   npm.cmd test | Select-Object -Last 10
   if ($LASTEXITCODE) { throw '프론트엔드 검사 실패' }
   node scripts/check-community.mjs
