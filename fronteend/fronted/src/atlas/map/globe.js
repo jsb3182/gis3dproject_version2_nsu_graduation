@@ -1,8 +1,9 @@
 import { TILE_URL, WORLD_RESOLUTION, GRID_COLORS, cellBounds, clampZoom, splitPins } from './atlasData.js'
+import { buildingLayer } from './globeBuildings.js'
 import coverage from './network.json'
 import { VWorldBounds } from './basemap.js'
 
-export async function createGlobe(element, onView, onSelect, onCell, onNetworkError, onImageryError, wms) {
+export async function createGlobe(element, onView, onSelect, onCell, onBuilding, onNetworkError, onImageryError, wms) {
   const base = import.meta.env.BASE_URL + 'cesium/'
   window.CESIUM_BASE_URL = base
   if (!document.querySelector('[data-atlas-cesium]')) {
@@ -67,6 +68,9 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
       layers.push(viewer.imageryLayers.addImageryProvider(source,1 + layers.length))
     }
   }
+  const drawBuildings = buildingLayer(C, scene)
+  // 건물의 명암은 접속 시각에 따른 태양 위치에 영향을 받지 않도록 고정한다.
+  scene.light = new C.DirectionalLight({direction:new C.Cartesian3(0.9, -0.4, -0.6)})
   scene.globe.baseColor = C.Color.fromCssColorString('#dce6ef')
   scene.screenSpaceCameraController.minimumZoomDistance = 70
   scene.screenSpaceCameraController.maximumZoomDistance = 4000000
@@ -98,7 +102,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
       })
       trails.add({positions,width:1.6,material:C.Material.fromType('Color',{color:color('#063955').withAlpha(.7)})})
       travellers.add({position:point(lon,lat,altitude(progress)),color:color('#006776'),
-        pixelSize:people < 100 ? 7 : people < 500 ? 10 : 13,outlineColor:C.Color.WHITE,outlineWidth:1.5})
+        disableDepthTestDistance:Infinity, pixelSize:people < 100 ? 7 : people < 500 ? 10 : 13,outlineColor:C.Color.WHITE,outlineWidth:1.5})
     }
   }
   const rectangles = []
@@ -140,13 +144,22 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
       entities.resumeEvents()
     }
   }
+  let heading = 0, pitch = -C.Math.toRadians(47)
   function go(pos) {
     lastView = pos
-    camera.lookAt(point(pos.lon, pos.lat), new C.HeadingPitchRange(0, -Math.PI * 0.28,
+    viewer.resize()
+    camera.lookAt(point(pos.lon, pos.lat), new C.HeadingPitchRange(heading, pitch,
       rangeFactor(pos.lat) / 2 ** pos.zoom))
     camera.lookAtTransform(C.Matrix4.IDENTITY)
     if (input) draw(input)
-    onView(pos)
+    scene.requestRender()
+  }
+  function orient(turn, tilt) {
+    if (!lastView) return
+    if (turn === 0) heading = 0
+    else if (turn) heading += C.Math.toRadians(turn)
+    if (tilt) pitch = -C.Math.toRadians(tilt)
+    go(lastView)
   }
   function render() {
     pending = null
@@ -192,7 +205,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
         material: C.Material.fromType('Color', {color: c.withAlpha(0.82)})})
     }
     if (userLocation) points.add({position: point(userLocation.lon, userLocation.lat, 1),
-      pixelSize: 19, color: color('#00a7aa'), outlineColor: C.Color.WHITE, outlineWidth: 3})
+      disableDepthTestDistance: Infinity, pixelSize: 19, color: color('#00a7aa'), outlineColor: C.Color.WHITE, outlineWidth: 3})
   }
 
   camera.moveEnd.addEventListener(() => {
@@ -201,6 +214,11 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
     const q = C.Cartographic.fromCartesian(p)
     const lat = C.Math.toDegrees(q.latitude)
     const zoom = clampZoom(Math.log2(rangeFactor(lat) / C.Cartesian3.distance(p, camera.positionWC)))
+    // 원점을 카메라가 바라보는 지점에 두어 직접 회전한 시점도 다음 이동에서 유지한다.
+    const local = C.Matrix4.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(p), new C.Matrix4())
+    const direction = C.Matrix4.multiplyByPointAsVector(local, camera.directionWC, new C.Cartesian3())
+    heading = Math.atan2(direction.x, direction.y)
+    pitch = C.Math.clamp(C.Math.asinClamped(direction.z), -1.55, -0.35)
     lastView = {lon: C.Math.toDegrees(q.longitude), lat, zoom}
     onView(lastView)
     if (input) draw(input)
@@ -209,7 +227,8 @@ export async function createGlobe(element, onView, onSelect, onCell, onNetworkEr
     const target = scene.pick(e.position)?.id
     if (target?.group) onSelect(target.group)
     else if (pickedCells.has(target?.id)) onCell(pickedCells.get(target.id))
+    else if (target?.building) onBuilding(target.building)
     else onSelect([])
   }, C.ScreenSpaceEventType.LEFT_CLICK)
-  return {go, draw, destroy() { cancelAnimationFrame(pending); viewer.destroy() }}
+  return {go, draw, drawBuildings, orient, destroy() { cancelAnimationFrame(pending); viewer.destroy() }}
 }

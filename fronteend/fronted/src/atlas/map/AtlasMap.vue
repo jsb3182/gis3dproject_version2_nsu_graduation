@@ -12,19 +12,22 @@ import coverage from './network.json'
 import VectorSource from 'ol/source/Vector.js'
 import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js'
 import { fromExtent } from 'ol/geom/Polygon.js'
+import MultiPolygon from 'ol/geom/MultiPolygon.js'
 import LineString from 'ol/geom/LineString.js'
 import { containsExtent } from 'ol/extent.js'
 import Feature from 'ol/Feature.js'
 import { Style, Circle, Fill, Stroke, Text, Icon } from 'ol/style.js'
 import { makePins, pointFeature, fitView, cellBounds, GRID_COLORS, clampZoom, motionDuration } from './atlasData.js'
 import { HOME } from '../locations.js'
+import { buildingLoader, sameView } from './buildings.js'
 import { VWorldBounds } from './basemap.js'
 
 const props = defineProps({
   shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, movements:Array,
+  buildingUrl: String, showBuildings: Boolean,
   userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean, showNetwork: Boolean
 })
-const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell', 'networkError', 'imageryError'])
+const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell', 'building', 'buildingState', 'networkError', 'imageryError'])
 const planar = ref(null), globe = ref(null), busy = ref(false), tileError = ref(false)
 const base = new OSM({crossOrigin: 'anonymous', maxZoom: 19})
 const background = new TileLayer({source:base, className:'base-tiles'})
@@ -34,11 +37,11 @@ const outside = ref(false)
 function updateBackground() {
   const size = map?.getSize()
   outside.value = !!size && !containsExtent(korea,view.calculateExtent(size))
-  background.setVisible(props.mode === '2d' && (!props.imagery.length || outside.value))
+  background.setVisible(props.mode !== '3d' && (!props.imagery.length || outside.value))
 }
 function updateImagery() {
   const sources = props.imagery
-  const enabled = props.mode === '2d'
+  const enabled = props.mode !== '3d'
   updateBackground()
   tileError.value = false
   failed = 0
@@ -124,6 +127,28 @@ function markerStyle(feature) {
   return style
 }
 const shades = GRID_COLORS.map(c => new Style({fill: fill(c + '80'), stroke: stroke('#ffffffaa', 1)}))
+const footprints = new VectorLayer({
+  zIndex:1.1,source:new VectorSource({wrapX:false}),
+  style:new Style({fill:fill('#406e993b'), stroke:stroke('#3e6385ae',1)})
+})
+let buildings = []
+function drawFootprints() {
+  const source = footprints.getSource()
+  source.clear(true)
+  if (props.mode === '3d') return
+  source.addFeatures(buildings.map(building => new Feature({
+    building, geometry:new MultiPolygon(building.polygons).transform('EPSG:4326','EPSG:3857')
+  })))
+}
+const loader = buildingLoader(props.buildingUrl, (state,items) => {
+  buildings = items
+  drawFootprints()
+  scene?.drawBuildings(items)
+  emit('buildingState',{state,count:items.length})
+})
+function updateBuildings(retry = false) {
+  loader.update(last,props.showBuildings && !!props.buildingUrl,retry)
+}
 const travelPath = new Style({stroke:stroke('#053c54a8',1.6)})
 const groupDots = [3,4.5,6].map(radius=>dot(radius,'#006776','#fff',1.5))
 function updateMovements() {
@@ -138,6 +163,7 @@ function updateMovements() {
     dotFeature.setStyle(groupDots[group.people < 100 ? 0 : group.people < 500 ? 1 : 2])
     return [line,dotFeature]
   }))
+  refresh3D()
 }
 
 function updatePins() {
@@ -148,6 +174,7 @@ function updatePins() {
   pins.setSource(clusters)
   selection.getSource().clear()
   selection.getSource().addFeatures(highlights)
+  refresh3D()
 }
 function updateGrid() {
   if (props.mode === '3d') return refresh3D()
@@ -182,42 +209,64 @@ function choose(points) {
 }
 function report(pos) {
   last = pos
-  emit('view', pos)
+  emit('view',pos)
+  updateBuildings()
+}
+function movePlanar(pos,animate = false) {
+  view.cancelAnimations()
+  const center = fromLonLat([pos.lon,pos.lat])
+  if (animate) view.animate({center,zoom:pos.zoom,duration:motionDuration()})
+  else {
+    view.setCenter(center)
+    view.setZoom(pos.zoom)
+  }
+}
+function fromGlobe(pos) {
+  if (props.mode === '2d' || sameView(last,pos)) return
+  report(pos)
+  if (props.mode === 'split') movePlanar(pos)
 }
 function go(pos, animate = true) {
   if (!pos) return
-  last = {...pos, zoom: clampZoom(pos.zoom)}
-  if (scene) scene.go(last)
-  else {
-    view.cancelAnimations()
-    view.animate({center: fromLonLat([pos.lon, pos.lat]), zoom: last.zoom,
-      duration: animate ? motionDuration() : 0})
-  }
+  report({lon:pos.lon, lat:pos.lat, zoom:clampZoom(pos.zoom)})
+  if (props.mode !== '3d') movePlanar(last,animate && props.mode === '2d')
+  scene?.go(last)
 }
 function refresh3D() {
   scene?.draw(props,live)
 }
 async function switchMode() {
   const attempt = ++revision
+  view.cancelAnimations()
+  map?.updateSize()
+  if (props.mode !== '3d') {
+    movePlanar(last)
+    updatePins()
+    updateGrid()
+    updateMovements()
+    drawFootprints()
+  }
   if (props.mode === '2d') {
     busy.value = false
     scene?.destroy()
     scene = null
-    map?.updateSize()
-    updatePins()
-    updateGrid()
-    updateMovements()
-    go(last, false)
+    return
+  }
+  if (scene) {
+    scene.go(last)
+    refresh3D()
     return
   }
   busy.value = true
   try {
     const {createGlobe} = await import('./globe.js')
-    const next = await createGlobe(globe.value, report, choose, cell => emit('cell', cell),
-      networkFailure, () => emit('imageryError'), wms)
+    if (disposed || attempt !== revision) return
+    const next = await createGlobe(globe.value, fromGlobe, choose, cell => emit('cell', cell),
+      building => emit('building',building), networkFailure, () => emit('imageryError'), wms)
     if (disposed || attempt !== revision) { next.destroy(); return }
     scene = next
     scene.go(last)
+    scene.drawBuildings(buildings)
     refresh3D()
   } catch {
     if (attempt === revision && !disposed) emit('error', '이 기기에서는 3D 지도를 열 수 없어 2D로 돌아왔습니다.')
@@ -229,13 +278,16 @@ async function switchMode() {
 onMounted(() => {
   updateImagery()
   map = new OlMap({target: planar.value, controls: [], view,
-    layers: [background, ...imageryLayers, network, grid, traffic, pins, selection, locate]})
+    layers: [background, ...imageryLayers, network, grid, footprints, traffic, pins, selection, locate]})
   map.on('change:size', updateBackground)
   map.on('moveend', () => {
-    if (props.mode !== '2d') return
+    if (props.mode === '3d') return
     updateBackground()
     const [lon, lat] = toLonLat(view.getCenter())
-    report({lon, lat, zoom: view.getZoom()})
+    const pos = {lon, lat, zoom: view.getZoom()}
+    if (sameView(last,pos)) return
+    report(pos)
+    if (props.mode === 'split') scene?.go(pos)
   })
   map.on('pointermove', e => {
     if (!e.dragging) planar.value.style.cursor = map.hasFeatureAtPixel(e.pixel, {hitTolerance: 3}) ? 'pointer' : 'grab'
@@ -243,6 +295,7 @@ onMounted(() => {
   map.on('singleclick', e => {
     const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter:layer => layer !== traffic})
     if (f?.get('points')) choose(f.get('points'))
+    else if (f?.get('building')) emit('building',f.get('building'))
     else if (f?.get('cell')) emit('cell', f.get('cell'))
     else emit('select', null)
   })
@@ -251,16 +304,19 @@ onMounted(() => {
   updateMovements()
   updateUser()
   if (props.focus) go(props.focus, false)
+  if (props.mode !== '2d') switchMode()
+  updateBuildings()
 })
 watch(() => props.focus, pos => go(pos))
-watch(() => props.mode, switchMode)
-watch(() => [props.imagery,props.mode], updateImagery)
+watch(() => props.mode, switchMode, {flush:'post'})
+watch(() => props.showBuildings, () => updateBuildings())
+watch([() => props.imagery,() => props.mode !== '3d'], updateImagery)
 watch(() => [props.shelters, props.selectedId, props.closedIds], updatePins)
 watch(() => [props.showGrid, props.cells], updateGrid)
 watch(() => props.movements, updateMovements)
 watch(() => props.userLocation, updateUser)
 watch(() => [props.showNetwork, props.mode], ([visible, mode]) => {
-  network.setVisible(visible && mode === '2d')
+  network.setVisible(visible && mode !== '3d')
   refresh3D()
 }, {immediate: true})
 watch(() => props.showShelters, visible => {
@@ -270,6 +326,7 @@ watch(() => props.showShelters, visible => {
 }, {immediate: true})
 onBeforeUnmount(() => {
   disposed = true
+  loader.cancel()
   revision++
   scene?.destroy()
   pins.getSource()?.setSource(null)
@@ -277,19 +334,24 @@ onBeforeUnmount(() => {
 })
 defineExpose({
   zoomBy(delta) { go({...last, zoom: last.zoom + delta}) },
-  resetNorth() { if (scene) go(last); else view.animate({rotation: 0, duration: motionDuration()}) },
+  resetNorth() {
+    scene?.orient(0)
+    view.animate({rotation: 0, duration: motionDuration()})
+  },
+  orient(turn,tilt) { scene?.orient(turn,tilt) },
+  retryBuildings() { updateBuildings(true) },
   fitRegion(points = props.shelters, maxZoom = 16) { go(fitView(points, planar.value, maxZoom)) }
 })
 </script>
 
 <template>
-  <div ref="planar" class="map-pane" :class="{conceal: mode === '3d' && !busy}" tabindex="0" aria-label="2D 대피소 지도"></div>
-  <div ref="globe" class="map-pane globe-pane" :class="{conceal: mode !== '3d'}" aria-label="3D 대피소 지도"></div>
-  <div v-if="busy || (tileError && mode === '2d')" class="map-message" role="status">
+  <div ref="planar" class="map-pane planar-pane" :class="{conceal: mode === '3d' && !busy, divided:mode === 'split'}" tabindex="0" aria-label="2D 대피소 지도"></div>
+  <div ref="globe" class="map-pane globe-pane" :class="{conceal: mode === '2d', divided:mode === 'split'}" aria-label="3D 대피소 지도"></div>
+  <div v-if="busy || (tileError && mode !== '3d')" class="map-message" role="status">
     {{ busy ? '3D 지도를 불러오는 중…' : '배경지도를 불러오지 못했습니다. 시설 목록은 계속 이용할 수 있습니다.' }}
   </div>
   <div class="map-credit">
-    <a v-if="imagery.length" href="https://www.vworld.kr/" target="_blank" rel="noopener">© 국토교통부 브이월드</a>
-    <a v-if="!imagery.length || outside || mode === '3d'" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+    <a v-if="imagery.length || showBuildings" href="https://www.vworld.kr/" target="_blank" rel="noopener">© 국토교통부 브이월드</a>
+    <a v-if="!imagery.length || outside || mode !== '2d'" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
   </div>
 </template>

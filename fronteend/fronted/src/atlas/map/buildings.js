@@ -1,0 +1,84 @@
+import {VWorldBounds} from './basemap.js'
+
+export const METERS_PER_FLOOR = 3
+export const BUILDING_ZOOM = 14
+const MAX_BUILDINGS = 2200
+const CACHE_SIZE = 16
+
+export function sameView(a,b) {
+  return Math.abs(a.lon - b.lon) < 1e-7 && Math.abs(a.lat - b.lat) < 1e-7 &&
+    Math.abs(a.zoom - b.zoom) < 1e-4
+}
+
+// 카메라 중심을 둘러싼 네 타일을 두 렌더러가 공유한다. 서버는 타일 번호만 받는다.
+export function buildingTiles({lon,lat,zoom}) {
+  const [west,south,east,north] = VWorldBounds
+  if (!(zoom >= BUILDING_ZOOM && lon >= west && lon <= east && lat >= south && lat <= north)) return []
+  const x = Math.round((lon + 180) * 65536 / 360)
+  const y = Math.round((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) * 32768)
+  return [x-1,x].flatMap(i => [y-1,y].map(j => `16/${i}/${j}`))
+}
+
+export function combineBuildings(tiles,center) {
+  const unique = new Map()
+  for (const tile of tiles) {
+    for (const b of tile?.buildings || []) unique.set(b.id,b)
+  }
+  const buildings = [...unique.values()]
+  const partial = tiles.some(t => !t || t.partial) || buildings.length > MAX_BUILDINGS
+  if (buildings.length > MAX_BUILDINGS) {
+    const cos = Math.cos(center.lat * Math.PI / 180)
+    const distance = b => {
+      const [x,y] = b.polygons[0][0][0]
+      return ((x-center.lon)*cos)**2 + (y-center.lat)**2
+    }
+    buildings.sort((a,b) => distance(a) - distance(b))
+    buildings.length = MAX_BUILDINGS
+  }
+  return {buildings,partial}
+}
+
+// 시뮬레이션 프레임마다 조회하지 않는다. 느린 이전 요청은 새 화면을 덮어쓸 수 없다.
+export function buildingLoader(endpoint, publish, get = fetch) {
+  const cache = new Map()
+  let current = '', pending, timer
+  async function tile(path, signal) {
+    const saved = cache.get(path)
+    if (saved && saved.expires > Date.now()) {
+      cache.delete(path)
+      cache.set(path,saved)
+      return saved.data
+    }
+    const res = await get(`${endpoint}/${path}?forceFunctionRegion=ap-northeast-2`,{signal})
+    if (!res.ok) throw Error()
+    const data = await res.json()
+    if (!Array.isArray(data.buildings) || signal.aborted) throw Error()
+    cache.set(path,{data,expires:Date.now() + 300000})
+    if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value)
+    return data
+  }
+  function cancel() {
+    clearTimeout(timer)
+    pending?.abort()
+    current = ''
+  }
+  function update(center, enabled, retry = false) {
+    const paths = enabled ? buildingTiles(center) : []
+    const key = !enabled ? 'off' : paths.join(',') || (center.zoom < BUILDING_ZOOM ? 'zoom' : 'outside')
+    if (key === current && !retry) return
+    cancel()
+    current = key
+    if (!paths.length) return publish(key,[])
+    publish('loading',[])
+    timer = setTimeout(async () => {
+      pending = new AbortController()
+      const {signal} = pending
+      const tiles = await Promise.all(paths.map(path => tile(path,signal).catch(() => null)))
+      if (signal.aborted) return
+      const {buildings,partial} = combineBuildings(tiles,center)
+      const state = !buildings.length ? (partial ? 'error' : 'empty') : partial ? 'partial' : 'ready'
+      publish(state, buildings)
+    },220)
+  }
+  return {update, cancel}
+}

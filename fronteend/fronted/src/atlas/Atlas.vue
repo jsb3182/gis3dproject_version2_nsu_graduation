@@ -2,11 +2,12 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { BarChart3, Map as MapIcon, Route, Info, LocateFixed, Layers, Minus, Plus, Maximize, X,
   Building2, Users, Copy, Check, Play, Pause, RotateCcw, ChevronUp, ChevronDown, Box, MapPin, Navigation,
-  Crosshair, ExternalLink, Database, LoaderCircle, MessageSquareText, UserRound } from '@lucide/vue'
+  Columns2, RotateCw, Axis3d, Crosshair, ExternalLink, Database, LoaderCircle, MessageSquareText, UserRound } from '@lucide/vue'
 import { useAtlas } from './store.js'
 import { km, num, distance, ground, HOME } from './locations.js'
 import { GRID_COLORS } from './map/atlasData.js'
-import { baseMaps, mapSources, tileBase } from './map/basemap.js'
+import { METERS_PER_FLOOR } from './map/buildings.js'
+import { baseMaps, mapSources, tileBase, buildingEndpoint } from './map/basemap.js'
 import AtlasMap from './map/AtlasMap.vue'
 import SearchPanel from './SearchPanel.vue'
 import ResearchPanel from './ResearchPanel.vue'
@@ -18,6 +19,7 @@ const tileEndpoint = tileBase({
   VITE_ATLAS_VWORLD:import.meta.env.VITE_ATLAS_VWORLD,
   VITE_ATLAS_SUPABASE_URL:import.meta.env.VITE_ATLAS_SUPABASE_URL
 })
+const buildingUrl = buildingEndpoint(tileEndpoint)
 const basemap = ref(tileEndpoint ? 'street' : 'osm')
 const imagery = computed(() => mapSources(basemap.value, tileEndpoint))
 function fallbackMap() {
@@ -38,7 +40,22 @@ const tabs = [{id: 'map', title: '지도 탐색', icon: MapIcon}, {id: 'analysis
 const map = ref(), info = ref(), message = ref(''), layers = ref(false), open = ref(false), locating = ref(false)
 const stack = shallowRef([]), cell = ref(null), copied = ref(false)
 const network = ref(false)
-const detail = computed(() => a.selected || stack.value.length || cell.value)
+const building = shallowRef(null), buildingState = ref({state:'off',count:0})
+const hasGlobe = computed(() => a.mode !== '2d')
+const buildingChoice = ref(null)
+const showBuildings = computed({
+  get:() => !!buildingUrl && (buildingChoice.value ?? hasGlobe.value),
+  set:value => { buildingChoice.value = value }
+})
+const buildingLabel = computed(() => {
+  const {state,count} = buildingState.value
+  const messages = {
+    loading:'건물 불러오는 중…', empty:'주변 건물 자료 없음', outside:'건물 제공 범위 밖',
+    error:'건물 연결 실패', zoom:'확대하면 주변 건물 표시'
+  }
+  return messages[state] || '주변 ' + num(count) + '동' + (state === 'partial' ? ' · 일부' : '')
+})
+const detail = computed(() => a.selected || stack.value.length || cell.value || building.value)
 const isMap = computed(() => a.tab === 'map')
 let noticeTimer, playTimer, copyTimer, searchTimer
 function notify(text) {
@@ -49,6 +66,7 @@ function notify(text) {
 function dismiss() {
   a.select(null)
   stack.value = []
+  building.value = null
   cell.value = null
   copied.value = false
 }
@@ -63,6 +81,18 @@ function onPin(id) {
 function showCell(value) {
   dismiss()
   cell.value = value
+  open.value = false
+}
+function showBuilding(value) {
+  dismiss()
+  building.value = value
+  open.value = false
+}
+function nearby() {
+  const {lon,lat} = a.selected || a.view
+  if (!hasGlobe.value) a.mode = '3d'
+  showBuildings.value = true
+  a.focus = {lon,lat,zoom:Math.max(a.view.zoom,17)}
   open.value = false
 }
 function showStack(sites) {
@@ -151,6 +181,7 @@ function keyboard(e) {
     else open.value = false
   }
 }
+watch(showBuildings, enabled => { if (!enabled) building.value = null })
 watch(() => a.playing, active => {
   clearInterval(playTimer)
   if (active) playTimer = setInterval(() => {
@@ -223,11 +254,12 @@ onUnmounted(() => {
         <ResearchPanel v-else-if="a.area" @simulate="chooseTab('sim')" @info="info.showModal()"/>
         <div v-else class="empty">분석 결과를 준비하고 있습니다.</div>
       </aside>
-      <section class="geography" aria-label="대피소 지도">
+      <section class="geography" :class="{hybrid:hasGlobe, simulating:a.tab === 'sim'}" aria-label="대피소 지도">
         <AtlasMap ref="map" :shelters="a.visible" :mode="a.mode" :selected-id="a.selectedId" :focus="a.focus"
           :user-location="a.location" :cells="a.cells" :closed-ids="a.closed" :show-grid="a.gridVisible"
           :show-network="network" @network-error="disableNetwork"
           :imagery="imagery" @imagery-error="fallbackMap"
+          :building-url="buildingUrl" :show-buildings="showBuildings" @building="showBuilding" @building-state="buildingState = $event"
           :movements="a.movements"
           :show-shelters="a.pinsVisible" @view="a.view = $event" @select="onPin" @stack="showStack" @cell="showCell"
           @error="a.mode = '2d'; notify($event)"/>
@@ -235,6 +267,7 @@ onUnmounted(() => {
           <div class="mode-control floating">
             <button :aria-pressed="a.mode === '2d'" @click="a.mode = '2d'"><MapIcon/>2D</button>
             <button :aria-pressed="a.mode === '3d'" @click="a.mode = '3d'"><Box/>3D</button>
+            <button class="split-mode" :aria-pressed="a.mode === 'split'" title="2D와 3D 나란히 보기" @click="a.mode = 'split'"><Columns2/>2D+3D</button>
           </div>
           <button class="layers-btn floating" aria-label="레이어" @click.stop="layers = !layers" :aria-expanded="layers"><Layers/>레이어</button>
           <div v-if="layers" class="layer-panel floating" @click.stop>
@@ -248,11 +281,24 @@ onUnmounted(() => {
               </label>
             </template>
             <label class="switch-label"><input type="checkbox" v-model="a.pinsVisible">대피소 위치</label>
+            <label v-if="buildingUrl" class="switch-label"><input type="checkbox" v-model="showBuildings">브이월드 건물</label>
+            <div v-if="hasGlobe" class="tilt-options">
+              <b>3D 시점</b>
+              <button @click="map.orient(null,30)">낮게</button>
+              <button @click="map.orient(null,47)">기본</button>
+              <button @click="map.orient(null,80)">위에서</button>
+            </div>
             <label v-if="a.tab === 'sim'" class="switch-label"><input type="checkbox" v-model="a.showMovements">이동 중인 그룹</label>
             <label v-if="!isMap" class="switch-label"><input type="checkbox" v-model="a.gridVisible" @change="network = false; cell = null">모의 인구 격자</label>
             <label class="switch-label"><input type="checkbox" v-model="network" @change="a.gridVisible = !network; cell = null">거리 계산 근거</label>
             <small>천안·아산의 3개 분석 권역 전체를 표시합니다. 시설 폐쇄와 후보 추가 전의 기준입니다.</small>
           </div>
+        </div>
+        <div v-if="hasGlobe" class="camera-controls floating" role="group" aria-label="3D 시점 조절">
+          <button v-if="buildingUrl" class="nearby" @click="nearby"><Building2/>건물 확대</button>
+          <button title="왼쪽으로 30도 회전" aria-label="왼쪽으로 30도 회전" @click="map.orient(-30)"><RotateCcw/></button>
+          <button title="오른쪽으로 30도 회전" aria-label="오른쪽으로 30도 회전" @click="map.orient(30)"><RotateCw/></button>
+          <button title="3D 기본 시점" aria-label="3D 기본 시점" @click="map.orient(0,47)"><Axis3d/></button>
         </div>
         <div class="toolbox">
           <button class="floating" title="내 위치로 이동" aria-label="내 위치로 이동" @click="requestLocation">
@@ -285,10 +331,20 @@ onUnmounted(() => {
               {{a.closed.includes(a.selected.id) ? '폐쇄를 가정한 시설' : '예상 배정 ' + num((a.tab === 'sim' ? a.result : a.reference).occupancy.get(a.selected.id) || 0) + '명'}}
             </div>
             <div v-if="!a.selected.virtual" class="action-row">
+              <button v-if="buildingUrl" class="secondary" @click="nearby"><Box :size="15"/>주변 3D</button>
               <button class="secondary" @click="copyAddress"><component :is="copied ? Check : Copy" :size="15"/>{{copied ? '복사 완료' : '주소 복사'}}</button>
               <button v-if="a.tab === 'sim'" class="secondary" @click="toggleClosed">{{ a.closed.length && a.closed[0] === a.selected.id ? '폐쇄 해제' : '폐쇄 가정' }}</button>
             </div>
             <small v-if="!a.selected.virtual">등록 정원은 실시간 잔여 인원이 아닙니다.</small>
+          </template>
+          <template v-else-if="building">
+            <div class="eyebrow"><Building2 :size="16"/>브이월드 · 도로명주소 건물</div>
+            <h2>{{building.name || '건물 정보'}}</h2>
+            <template v-if="building.floors">
+              <div class="attributes"><span>지상 {{building.floors}}층</span><span>추정 높이 {{building.floors * METERS_PER_FLOOR}}m</span></div>
+              <small>지상 층수에 층당 {{METERS_PER_FLOOR}}m를 적용했습니다. 실제 높이와 다를 수 있습니다.</small>
+            </template>
+            <p v-else>지상 층수 정보가 없어 외곽선만 표시합니다.</p>
           </template>
           <template v-else-if="cell">
             <div class="eyebrow">500m 격자 · 모의 인구</div>
@@ -309,7 +365,12 @@ onUnmounted(() => {
           <b>거리 계산</b><i style="background:#156e92"></i><span>도로망 근사</span>
           <i style="background:#bf641d"></i><span>직선거리 보정</span>
         </div>
-        <div v-if="a.mode === '3d'" class="height-hint">기둥 높이는 시설 정원의 상대적 크기입니다.</div>
+        <div v-if="hasGlobe || showBuildings" class="height-hint" role="status">
+          <span v-if="showBuildings">{{buildingLabel}}</span>
+          <button v-if="showBuildings && ['error','partial'].includes(buildingState.state)" @click="map.retryBuildings()">다시 조회</button>
+          <span v-if="hasGlobe && showBuildings && buildingState.count">건물 층당 {{METERS_PER_FLOOR}}m 추정</span>
+          <span v-if="hasGlobe && a.pinsVisible">기둥은 시설 정원</span>
+        </div>
         <div v-if="a.tab === 'sim' && a.result" class="timeline floating">
           <button class="play" @click="togglePlay" :aria-label="a.playing ? '일시 정지' : '재생'"><component :is="a.playing ? Pause : Play" :size="18" fill="currentColor"/></button>
           <div class="progress-box">
@@ -333,6 +394,9 @@ onUnmounted(() => {
         <a href="https://www.data.go.kr/data/15155067/openapi.do" target="_blank" rel="noopener">행정안전부 민방위대피시설 조회서비스 <ExternalLink :size="14"/></a>
         <h3>위치를 어떻게 사용하나요?</h3>
         <p>내 위치 버튼을 누르면 브라우저에서 직선거리를 계산합니다. 위치 좌표를 별도로 저장하지 않습니다. 배경지도를 불러올 때 표시 영역의 타일 번호를 OpenStreetMap 또는 Supabase를 거쳐 브이월드에 전달합니다.</p>
+        <h3>2D와 3D 함께 보기</h3>
+        <p>2D+3D를 누르면 두 지도의 중심과 확대 단계가 연결됩니다. 대피소와 모의 인구, 이동 그룹은 한 번에 조절할 수 있습니다. 회전은 3D에만 적용되며 레이어에서 보는 각도를 바꿀 수 있습니다.</p>
+        <p v-if="buildingUrl">건물 확대를 누르면 선택한 시설 또는 지도 중심 주변을 확대합니다. 브이월드 도로명주소 건물 외곽선과 지상 층수에 층당 {{METERS_PER_FLOOR}}m를 적용한 추정 모형입니다. 층수 미상은 평면으로 표시합니다. 화면 중심 주변 자료만 불러오며 대피 경로 계산에는 사용하지 않습니다.</p>
         <h3>격자 색상과 모의실험</h3>
         <p>레이어에서 거리 계산 근거를 켜면 천안·아산 격자별로 이동 비용이 가장 낮은 시설까지의 거리 산출 방식을 볼 수 있습니다. 파랑은 도로망 근사, 주황은 직선거리의 1.3배입니다. 폐쇄와 후보 추가 전의 자료를 GeoServer에서 미리 그렸습니다.</p>
         <p>2025년 500m 격자에 가상 인구를 배치하고 선택한 주의 통신 모바일 시군구 관외 유입·유출 건수 비율을 적용합니다. 반복 이동이 포함되므로 실제 체류 인구로 해석할 수 없습니다. 천안 두 구와 아산의 시설 인근만 계산하며 권역을 넘는 이동은 제외합니다.</p>

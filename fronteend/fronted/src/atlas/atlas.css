@@ -76,8 +76,10 @@ main{display:flex;height:calc(100% - var(--header));position:relative}
 .panel-foot{padding:13px 8px;text-align:center;font-size:11.5px;color:#596a80;background:#fafbfd;border-top:1px solid var(--line)}
 .empty{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:var(--muted);padding:36px 10px}
 .geography,.map-pane{background:#e2eaf1;overflow:hidden}
-.geography{position:relative;flex:1;isolation:isolate}
+.geography{position:relative;flex:1;isolation:isolate;container:map-area / inline-size}
 .map-pane{position:absolute;inset:0;cursor:grab}
+.planar-pane.divided{right:50%}
+.globe-pane.divided{left:50%;border-left:3px solid white}
 .map-pane.conceal{visibility:hidden;pointer-events:none}
 .base-tiles{filter:saturate(.69) contrast(.93) brightness(1.025)}
 .globe-pane .cesium-viewer-bottom{bottom:18px}
@@ -87,6 +89,14 @@ main{display:flex;height:calc(100% - var(--header));position:relative}
 .map-top{right:22px;z-index:5}
 .mode-control{display:flex;padding:4px;gap:2px}
 .mode-control button{width:67px;height:35px;border-radius:7px;font-weight:700}
+.mode-control .split-mode{width:91px}
+.camera-controls{position:absolute;z-index:3;top:76px;right:22px;display:flex;align-items:center;padding:3px}
+.camera-controls button{width:36px;height:35px;border-radius:7px}
+.camera-controls .nearby{color:var(--blue);padding:0 10px;width:auto;font-size:13px;font-weight:650}
+.camera-controls button:hover,.tilt-options button:hover{background:var(--wash);color:var(--blue)}
+.camera-controls svg{width:17px;height:17px}
+.tilt-options{display:flex;align-items:center;justify-content:space-between;padding:6px 0 11px;font-size:12px;border-bottom:1px solid var(--line)}
+.tilt-options button{border:1px solid var(--line);border-radius:7px;min-height:33px;padding:0 6px}
 .mode-control button[aria-pressed=true],.primary,.play{color:white;background:var(--blue)}
 .mode-control button[aria-pressed=false]:hover,.layers-btn:hover,.toolbox button:hover{background:var(--wash)}
 .mode-control svg,.layers-btn svg{width:17px;height:17px}
@@ -109,7 +119,10 @@ main{display:flex;height:calc(100% - var(--header));position:relative}
 .zoom button+button{border-top:1px solid var(--line)}
 .north{transform:rotate(-45deg);color:var(--blue);fill:#e5efff}
 .map-credit{position:absolute;bottom:0;right:0;background:#ffffffec;color:#405369;padding:3px 7px;font:11px/1.3 sans-serif;letter-spacing:0;z-index:1}
-.height-hint{bottom:22px;right:5px;background:#ffffffdc;border-radius:5px;padding:2px 6px;font-size:11px;color:#34465a}
+.height-hint{bottom:23px;right:6px;background:#fffffff2;border-radius:6px;padding:4px 8px;font-size:11px;color:#34465a;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.height-hint span+span{border-left:1px solid #aab9cc;padding-left:6px}
+.height-hint button{font-weight:700;color:var(--blue);text-decoration:underline}
+.simulating .height-hint{bottom:112px}
 .detail{left:22px;top:85px;max-width:min(345px,calc(100% - 100px));padding:23px;width:100%;max-height:calc(100% - 200px);overflow-wrap:anywhere;z-index:4}
 .close-btn{position:absolute;right:7px;top:7px;color:#51637a;border-radius:50%}
 .close-btn:hover{background:#eef3fb}
@@ -120,7 +133,7 @@ main{display:flex;height:calc(100% - var(--header));position:relative}
 .allocation{font-weight:650;padding-top:14px;color:var(--blue)}
 .stacked{padding:11px 0;width:100%;text-align:left;justify-content:flex-start;border-top:1px solid var(--line)}
 .action-row{margin-top:17px}
-.action-row button:only-child{grid-column:1/-1}
+.action-row button:last-child:nth-child(odd){grid-column:1/-1}
 .primary,.secondary{border-radius:9px;min-height:43px;padding:5px 10px;font-size:14px;font-weight:620}
 .secondary{border:1px solid #ced9e6;background:#fff}
 .primary:hover,.play:hover{background:#1148b9}
@@ -177,7 +190,7 @@ dialog a{font-weight:600;font-size:13px}
 @media(max-width:1120px){
   :root{--panel:350px;--pad:19px}
   .appbar nav{gap:14px}
-  .map-top,.toolbox{right:15px}
+  .map-top,.toolbox,.camera-controls{right:15px}
   .map-badges,.detail,.legend{left:15px}
   .map-badges span,.map-badges button{padding:0 9px;font-size:12px}
 }
@@ -219,12 +232,15 @@ dialog a{font-weight:600;font-size:13px}
   .geography{margin-bottom:calc(var(--sheet) + env(safe-area-inset-bottom))}
   .sidebar.hiddenDetail + .geography{margin-bottom:0}
   .map-top{top:11px;right:11px}
-  .map-badges{top:11px;left:11px;max-width:calc(100% - 191px)}
+  .map-badges{top:11px;left:11px;max-width:calc(100% - 255px)}
   .map-badges span,.map-badges button{height:41px;font-size:11px;gap:3px;line-height:1.3;flex-wrap:wrap;padding:5px 9px}
   .map-badges span svg{display:none}
   .mode-control{padding:3px}
   .mode-control button{height:34px;width:46px;font-size:13px}
   .mode-control button svg{display:none}
+  .mode-control .split-mode{width:65px}
+  .camera-controls{right:11px;top:60px}
+  .hybrid .toolbox{top:112px}
   .layers-btn{font-size:0;padding:0 13px;gap:0}
   .toolbox{right:11px;top:68px;transform:none;gap:6px}
   .toolbox button{height:39px;width:39px}
@@ -236,7 +252,8 @@ dialog a{font-weight:600;font-size:13px}
   .timeline{bottom:23px;width:calc(100% - 22px);padding:10px;gap:9px}
   .progress-box{font-size:12px}
   .map-message{top:22%}
-  .height-hint{bottom:auto;top:56px;left:12px;right:auto;font-size:10px}
+  .height-hint,.simulating .height-hint{font-size:10px;bottom:21px;right:11px;max-width:calc(100% - 22px)}
+  .simulating .height-hint{bottom:94px}
   .globe-pane .cesium-viewer-bottom{bottom:2px}
   dialog article{padding:25px}
 }
@@ -246,6 +263,28 @@ dialog a{font-weight:600;font-size:13px}
   .toolbox{top:60px}
   .toolbox>button:nth-child(2){display:none}
   .legend.raised{display:none}
+}
+@container map-area (max-width:635px){
+  .map-badges span{display:none}
+  .map-badges{top:75px}
+  .hybrid .map-badges{top:124px}
+  .planar-pane.divided{right:0;bottom:50%}
+  .globe-pane.divided{left:0;top:50%;border-left:none;border-top:3px solid white}
+  .height-hint{max-width:calc(100% - 18px)}
+  .legend~.height-hint{bottom:70px}
+  .legend.raised~.height-hint{bottom:164px}
+  .detail~.height-hint{display:none}
+}
+@media(max-width:760px){
+  .map-badges{top:11px}
+  .legend~.height-hint{bottom:64px}
+  .legend.raised~.height-hint{bottom:139px}
+  .detail~.height-hint{display:none}
+}
+@media(max-height:650px){
+  .hybrid .toolbox{top:124px;transform:none}
+  .hybrid .toolbox>button:nth-child(2),.hybrid .toolbox>button:last-child{display:none}
+  .legend.raised~.height-hint{bottom:97px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 

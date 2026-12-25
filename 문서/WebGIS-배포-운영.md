@@ -33,6 +33,14 @@
 - 함수 변경은 저장소 루트에서 `npx.cmd --yes supabase@3.8.0 projects list`로 대상 이름과 ID를 대조하고 `npx.cmd --yes supabase@3.8.0 functions deploy atlas-vworld --remote=ftmeorpmpdjklymzvnha --use-api`로 먼저 배포한다. Pages 빌드가 함수를 배포하지는 않는다. 공개 함수의 출처 검사는 브라우저 사용 범위를 제한하지만 요청자 인증을 보장하지 않는다. 두 공급자의 호출량과 오류를 함께 점검한다.
 - [Supabase 공개 연결 변수](WebGIS-회원-배포.md)와 GitHub Actions 저장소 변수 `ATLAS_VWORLD_ENABLED=true`를 사용한다. 일부 해외 실행 위치에서 같은 타일이 HTTP 502를 반환해 [함수 실행 위치](https://supabase.com/docs/guides/functions/regional-invocation)를 서울로 지정했다. 배포 검사에서 세 종류의 시작·상세 단계 타일과 응답의 `x-sb-edge-region`을 확인한다. 장애 시 레이어에서 OpenStreetMap을 선택한다. 운영자가 위 변수를 `false`로 바꾸고 워크플로를 다시 실행해도 된다.
 
+## 2D와 3D 동시 탐색
+
+- **2D+3D**를 선택하면 OpenLayers와 CesiumJS 지도가 나란히 열린다. 좁은 화면은 위아래로 나뉜다. 두 지도는 이동이 끝나면 중심과 확대 단계를 맞추고, 선택한 시설·배경지도·모의 인구·이동 그룹·재생 시각을 공유한다. 3D 회전과 시점 조절은 2D 방향을 바꾸지 않는다.
+- **주변 3D**는 선택 시설을, **건물 확대**는 선택 시설 또는 지도 중심을 확대한다. 건물을 누르면 이름과 지상 층수를 확인할 수 있다. **레이어 → 브이월드 건물**에서 두 지도에 표시할지 선택한다. WebGL을 열 수 없으면 2D에서 계속 탐색한다.
+- [브이월드 도로명주소 건물](https://www.vworld.kr/dev/v4dv_2ddataguide2_s002.do?svcIde=spbd&apiVer=2)의 외곽선과 지상 층수(`gro_flo_co`)에 층당 3m를 적용한 추정 모형이다. 층수 미상은 평면으로 표시한다. 기둥은 시설 정원에 따라 그린다. 건물 높이와 외곽선은 피난 가능 여부나 배정 인원 계산에 사용하지 않는다.
+- 14단계부터 지도 중심 주변 16단계 타일 4개를 조회하고 5분 동안 최대 16개를 메모리에 보관한다. 각 타일에서 최대 1,000건을 받아 경계 중복을 제거한다. 최대 2,200동을 표시하며 조회 실패나 수량 제한이 있으면 일부 표시임을 안내한다. 건물 자료 제공에 장애가 생겨도 지도와 모의실험은 독립적으로 동작한다.
+- [건물 함수](../supabase/functions/atlas-buildings/buildings.mjs)는 기존 두 비밀값과 서울 리전을 재사용한다. 대상 프로젝트를 확인하고 저장소 루트에서 `npx.cmd --yes supabase@3.8.0 functions deploy atlas-buildings --remote=ftmeorpmpdjklymzvnha --use-api`로 이 함수만 배포한다. 브이월드 개발키에는 WMTS와 2D 데이터 API 사용 권한이 필요하다.
+
 ## 개발과 배포
 
 기존 폴더 이름을 유지했다. 공개 진입점은 `fronteend/fronted/src/atlas/main.js`다. 기존 `src/main.js`, `App.vue`, 라우터와 화면은 연구 이력으로 남아 있다. Vue 3·Pinia·Bootstrap Reboot와 전용 CSS를 사용한다. OpenLayers가 2D를 담당하고 CesiumJS는 3D를 선택할 때만 불러온다.

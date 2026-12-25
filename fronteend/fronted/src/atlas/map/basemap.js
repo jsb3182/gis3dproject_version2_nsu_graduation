@@ -13,6 +13,10 @@ export function tileBase(env) {
   return url + '/functions/v1/atlas-vworld'
 }
 
+export function buildingEndpoint(tiles) {
+  return tiles ? tiles.replace(/\/atlas-vworld$/, '/atlas-buildings') : ''
+}
+
 export function mapSources(name, endpoint) {
   if (!endpoint || !Object.hasOwn(baseMaps,name)) return []
   // 해외 실행기에서도 국내 타일 서버에 연결하도록 Supabase 처리 리전을 통일한다.
