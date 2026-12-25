@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, 
 import { BarChart3, Map as MapIcon, Route, Info, LocateFixed, Layers, Minus, Plus, Maximize, X,
   Building2, Users, Copy, Check, Play, Pause, RotateCcw, ChevronUp, ChevronDown, Box, MapPin, Navigation,
   Columns2, RotateCw, Axis3d, Crosshair, ExternalLink, Database, LoaderCircle, MessageSquareText, UserRound } from '@lucide/vue'
-import { useHourly, hourlyOrigin, HOURLY_API } from './useHourly.js'
+import { useHourly, hourlyOrigin, localOrigin, HOURLY_API } from './useHourly.js'
 import { useAtlas } from './store.js'
 import { km, num, distance, ground, HOME } from './locations.js'
 import { useDistricts, extentPoints } from './useDistricts.js'
@@ -23,8 +23,8 @@ const DistrictPanel = defineAsyncComponent(() => import('./DistrictPanel.vue'))
 const HourlyPanel = defineAsyncComponent(() => import('./HourlyPanel.vue'))
 const ResearchPanel = defineAsyncComponent(() => import('./ResearchPanel.vue'))
 const community = ref(), member = shallowRef(null)
-const localAtlas = hourlyOrigin(location.origin)
-const tileEndpoint = localAtlas ? HOURLY_API+'/atlas-vworld' : tileBase({
+const showHourly = hourlyOrigin(location.origin)
+const tileEndpoint = localOrigin(location.origin) ? HOURLY_API+'/atlas-vworld' : tileBase({
   VITE_ATLAS_VWORLD:import.meta.env.VITE_ATLAS_VWORLD,
   VITE_ATLAS_SUPABASE_URL:import.meta.env.VITE_ATLAS_SUPABASE_URL
 })
@@ -65,7 +65,7 @@ if (directView) {
 }
 const tabs = [{id: 'map', title: '지도 탐색', icon: MapIcon}, {id: 'analysis', title: '지역 분석', icon: BarChart3},
   {id:'themes', title:'주제도',icon:MapPinned}, {id: 'sim', title: '시뮬레이션', icon: Route}]
-if (localAtlas) tabs.splice(3,0,{id:'hourly',title:'유동인구',icon:Users})
+if (showHourly) tabs.splice(3,0,{id:'hourly',title:'유동인구',icon:Users})
 const map = ref(), info = ref(), message = ref(''), layers = ref(false), open = ref(false), locating = ref(false)
 const stack = shallowRef([]), cell = ref(null), copied = ref(false)
 const network = ref(false)
@@ -542,7 +542,7 @@ onUnmounted(() => {
         <p>2D+3D를 누르면 두 지도의 중심과 확대 단계가 연결됩니다. 대피소와 모의 인구, 이동 그룹은 한 번에 조절할 수 있습니다. 회전은 3D에만 적용되며 레이어에서 보는 각도를 바꿀 수 있습니다.</p>
         <p>천안시 주제도는 <a href="https://www.data.go.kr/data/15059008/openapi.do" target="_blank" rel="noopener">국토교통부 브이월드 법정구역 경계</a>를 사용합니다. 148개 리와 리가 없는 31개 동을 함께 표시합니다. 격자 중심이 구 경계 밖에 있는 15개는 주제도에서 제외합니다. 정원과 시설 수는 시설 위치 기준이며 배정 인원은 출발 격자 기준입니다. 평균 시간은 배정 인원으로 가중합니다.</p>
         <p v-if="buildingUrl">건물 확대를 누르면 선택한 시설 또는 지도 중심 주변을 확대합니다. 브이월드 3D 지도 API의 표고와 입체모형을 불러옵니다. 지역에 따라 건물의 세부 수준이 다르고 2D 도로명주소 외곽선과 다를 수 있습니다. 레이어에서 3D 지형·모형을 끄면 층당 {{METERS_PER_FLOOR}}m를 적용한 추정 모형으로 전환합니다. 표시 높이는 선택한 지점의 모형 표면과 지표의 차이 또는 지상 층수로 추정합니다. 건물 외곽 면적은 수평 투영 면적입니다. 고도와 건물은 배정 계산에서 제외됩니다.</p>
-        <template v-if="localAtlas">
+        <template v-if="showHourly">
           <h3>천안시 시간대별 유동인구</h3>
           <p>유동인구 탭에서는 한국 시각 기준으로 선택한 시간의 500m 격자별 인구를 합산합니다. 빈칸은 미관측으로 제외하고 0명은 관측 격자에 포함합니다. 유동인구 화면이 열려 있을 때 Supabase에서 최신 집계를 확인합니다. 리·동 합계만 있으면 구역별 주제도만 표시합니다.</p>
           <p>히트맵은 선택 범위 내 하루 최대 격자 인구를 기준으로 표시합니다. 도로 배정은 집계된 인구가 함께 이동한다고 가정합니다. 자료가 없는 경우의 격자 수 주제도와 경로 미리보기에는 인구를 사용하지 않습니다.</p>

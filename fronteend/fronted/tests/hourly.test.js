@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { reactive, nextTick } from 'vue'
 import { BASE, simulate } from '../src/atlas/simulation.js'
 import { validateSnapshot, hourlySummary, observedScenario, validateHour } from '../src/atlas/hourly.js'
-import { hourlyOrigin, useHourly } from '../src/atlas/useHourly.js'
+import { hourlyOrigin, localOrigin, useHourly } from '../src/atlas/useHourly.js'
 
 const x='가가10a10a', y='가가10a10b', z='가가10b10b'
 const codes=new Set([x,y,z])
@@ -28,6 +28,10 @@ test('공개 API의 시간과 코드, 시간대와 카운트도 재검증한다'
   for(const item of [{stamp:date+'T08'},{timezone:'UTC'},{counts:{}},{counts:{unknown:5}},{counts:{[x]:-1}}]) {
     assert.throws(()=>validateHour({...row,...item},stamp,codes))
   }
+  const host='https://shelter-atlas-jsb3182.web.app'
+  assert.ok(hourlyOrigin(host))
+  assert.ok(!localOrigin(host))
+  for (const bad of [host+'/',host+'.test',host.replace('https','http'),'https://other.web.app']) assert.ok(!hourlyOrigin(bad))
   assert.ok(hourlyOrigin('http://127.0.0.1:5397'))
   assert.ok(!hourlyOrigin('http://127.0.0.1:5397.example.org'))
 })

@@ -1,10 +1,12 @@
+import { PROJECT, HOST } from './endpoints.js'
 import { computed, ref, shallowRef, proxyRefs, watch } from 'vue'
 import { frame, movementFrame } from './simulation.js'
 import { prepareHourly, validateSnapshot, hourlyLayer, observedScenario,
   clockHours, countScope, roadPreview } from './hourly.js'
 
-export const HOURLY_API='https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly'
-export const hourlyOrigin=origin=>/^http:\/\/(?:127\.0\.0\.1|localhost):(?:5173|4173|5397)$/.test(origin)
+export const HOURLY_API=PROJECT+'/functions/v1/atlas-hourly'
+export const localOrigin=origin=>/^http:\/\/(?:127\.0\.0\.1|localhost):(?:5173|4173|5397)$/.test(origin)
+export const hourlyOrigin=origin=>origin===HOST || localOrigin(origin)
 
 async function read(path) {
   const res=await fetch(HOURLY_API+'/'+path+'?forceFunctionRegion=ap-northeast-2',

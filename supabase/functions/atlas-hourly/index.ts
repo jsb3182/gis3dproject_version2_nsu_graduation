@@ -5,6 +5,6 @@ import roads from './assets/roads.json' with { type: 'json' }
 import { createFeed } from './feed.mjs'
 
 const readFeed = createFeed(grid, Deno.env.get('ATLAS_HOURLY_PROVIDER'), Deno.env.get('ATLAS_HOURLY_API_KEY'))
-const data = hourlyAPI(grid, roads, readFeed)
+const data = hourlyAPI(grid, roads, readFeed, Deno.env.get('ATLAS_HOSTING_ORIGIN'))
 const maps = localMaps(Deno.env.get('ATLAS_VWORLD_KEY'), Deno.env.get('ATLAS_SITE_ORIGIN'))
 Deno.serve((request: Request) => maps(request) ?? data(request))

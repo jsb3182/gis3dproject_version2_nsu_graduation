@@ -1,6 +1,8 @@
+import { atlasOrigin } from '../_shared/atlas-origin.mjs'
+
 // 공간 자료와 인구 집계는 별도 응답으로 제공한다. 미등록·미관측·오류는 모두 수요 계산에서 제외한다.
 export const local=/^http:\/\/(?:127\.0\.0\.1|localhost):(?:5173|4173|5397)$/
-export function hourlyAPI(grid,roads,readFeed) {
+export function hourlyAPI(grid,roads,readFeed,hosting) {
   const names=Object.keys(grid.codes)
   const coverage=names.map(zone=>({
     zone, district:grid.regions[zone].rows.find(r=>r.code.length===5).name,
@@ -10,7 +12,7 @@ export function hourlyAPI(grid,roads,readFeed) {
   const basis={version:1,timezone:'Asia/Seoul',coverage,size:grid.size,crs:grid.crs}
   return async request=>{
     const origin=request.headers.get('origin')
-    if(origin && !local.test(origin)) return new Response(null,{status:403})
+    if(origin !== null && !local.test(origin) && !atlasOrigin(request,undefined,hosting)) return new Response(null,{status:403})
     const headers={'Vary':'Origin','X-Content-Type-Options':'nosniff',
       'Access-Control-Allow-Methods':'GET, OPTIONS','Cache-Control':'no-store'}
     if(origin) headers['Access-Control-Allow-Origin']=origin

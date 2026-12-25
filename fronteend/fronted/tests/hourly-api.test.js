@@ -43,3 +43,20 @@ test('로컬 지도는 허용된 출처와 기존 지도별 경로 검사만 통
   assert.equal((await maps(req('atlas-vworld3d/bootstrap'))).status,503)
   assert.equal((await maps(req('atlas-buildings/16/55913/25549','OPTIONS'))).status,204)
 })
+
+test('게시한 지도는 시간 집계만 읽고 로컬 지도용 경로는 사용할 수 없다',async()=>{
+  const host='https://shelter-atlas-jsb3182.web.app'
+  const api=hourlyAPI(grid,roads,async()=>({state:'unconfigured',hours:{}}),host)
+  for (const path of ['grid','roads','latest','status']) {
+    const response=await api(req(path,'GET',host))
+    assert.equal(response.status,200)
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'),host)
+    assert.equal((await api(req(path,'OPTIONS',host))).status,204)
+    assert.equal((await api(req(path,'POST',host))).status,405)
+  }
+  for (const bad of [host+'.test','https://other.web.app','https://jsb3182.github.io','null','']) {
+    assert.equal((await api(req('latest','GET',bad))).status,403)
+  }
+  assert.equal((await serve()(req('latest','GET',host))).status,403)
+  assert.equal(localMaps()(req('atlas-vworld3d/bootstrap','GET',host)).status,403)
+})
