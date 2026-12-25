@@ -46,8 +46,15 @@ function projectFeature(feature, bounds) {
   if (!polygons) return null
   const n = Number(p.gro_flo_co)
   const floors = Number.isInteger(n) && n > 0 && n <= 200 ? n : null
-  const name = typeof p.buld_nm === 'string' ? p.buld_nm.trim().slice(0,70) : ''
-  return {id, floors, name, polygons}
+  // 도로명주소의 공개 건물 항목만 노출한다. 주소 부가정보와 상세 호수는 전달하지 않는다.
+  const clean = value => typeof value==='string' || Number.isFinite(value)
+    ? String(value).replace(/s+/g,' ').trim().slice(0,70) : ''
+  const join = values => [...new Set(values.map(clean).filter(Boolean))].join(' ')
+  const name = join([p.buld_nm,p.buld_nm_dc]).slice(0,90)
+  const district = clean(p.sigungu)
+  const gu = clean(p.gu)
+  const address = clean(p.rd_nm) && join([p.sido,district,district.endsWith(gu) ? '' : gu,p.rd_nm,p.buld_no])
+  return {id, floors, name, polygons, ...(address ? {address} : {})}
 }
 
 export async function serveBuildings(request, key, allowed, get = fetch, registeredDomain = allowed) {

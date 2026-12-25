@@ -70,3 +70,12 @@ test('건물 서버 요청의 등록 도메인과 두 번째 호스팅의 응답
   assert.equal(response.status,200)
   assert.equal(response.headers.get('access-control-allow-origin'),host)
 })
+
+test('건물 명칭·동 표시와 도로명주소를 조합하고 상세 호수와 비공개 속성은 전달하지 않는다',async()=>{
+  const properties={...feature.properties,buld_nm_dc:' 101동 ',sido:'충청남도',sigungu:'천안시 서북구',
+    gu:'서북구',rd_nm:'시험로',buld_no:31,ho:'123호'}
+  const response=await serveBuildings(request(),key,origin,()=>reply([{...feature,properties}],1))
+  const [building]=(await response.json()).buildings
+  assert.deepEqual(building,{id:'1001',floors:8,polygons:[[ring]],name:'본관 101동',
+    address:'충청남도 천안시 서북구 시험로 31'})
+})
