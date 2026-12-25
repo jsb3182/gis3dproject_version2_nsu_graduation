@@ -68,7 +68,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
       layers.push(viewer.imageryLayers.addImageryProvider(source,1 + layers.length))
     }
   }
-  const drawBuildings = buildingLayer(C, scene)
+  const buildings = buildingLayer(C, scene)
   // 건물의 명암은 접속 시각에 따른 태양 위치에 영향을 받지 않도록 고정한다.
   scene.light = new C.DirectionalLight({direction:new C.Cartesian3(0.9, -0.4, -0.6)})
   scene.globe.baseColor = C.Color.fromCssColorString('#dce6ef')
@@ -82,11 +82,11 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     Math.max(1, element.clientHeight) / (2 * Math.tan(camera.frustum.fovy / 2))
   let input, lastView, live = !!wms
   // 격자는 시각별로 갱신하고, 대피소는 카메라와 시설 조건이 바뀔 때만 다시 묶는다.
-  const points = scene.primitives.add(new C.PointPrimitiveCollection())
-  const labels = scene.primitives.add(new C.LabelCollection())
-  const poles = scene.primitives.add(new C.PolylineCollection())
   const trails = scene.primitives.add(new C.PolylineCollection())
   const travellers = scene.primitives.add(new C.PointPrimitiveCollection())
+  const poles = scene.primitives.add(new C.PolylineCollection())
+  const points = scene.primitives.add(new C.PointPrimitiveCollection())
+  const labels = scene.primitives.add(new C.LabelCollection())
   let previousMovements
   function updateMovements(groups) {
     if (groups === previousMovements) return
@@ -230,5 +230,13 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     else if (target?.building) onBuilding(target.building)
     else onSelect([])
   }, C.ScreenSpaceEventType.LEFT_CLICK)
-  return {go, draw, drawBuildings, orient, destroy() { cancelAnimationFrame(pending); viewer.destroy() }}
+  const resize = new ResizeObserver(() => {
+    if (lastView && element.clientWidth && element.clientHeight) go(lastView)
+  })
+  resize.observe(element)
+  return {go, draw, buildings, orient, destroy() {
+    resize.disconnect()
+    cancelAnimationFrame(pending)
+    viewer.destroy()
+  }}
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {buildingEndpoint,tileBase} from '../src/atlas/map/basemap.js'
-import {buildingLoader, buildingTiles, combineBuildings, sameView} from '../src/atlas/map/buildings.js'
+import {buildingCenter, buildingLoader, buildingTiles, combineBuildings, sameView} from '../src/atlas/map/buildings.js'
 import {buildingBounds} from '../../../supabase/functions/atlas-buildings/buildings.mjs'
 import * as C from 'cesium'
 import {buildingLayer} from '../src/atlas/map/globeBuildings.js'
@@ -27,6 +27,36 @@ test('뷰 동기화는 좌표계 반올림 오차만 무시한다',() => {
   assert.ok(sameView(HOME,{...HOME,lat:HOME.lat+1e-9,zoom:HOME.zoom-.000001}))
   assert.ok(!sameView(HOME,{...HOME,zoom:HOME.zoom+.01}))
   assert.ok(!sameView(HOME,{...HOME,lon:HOME.lon+.00001}))
+})
+
+test('건물 선택은 모든 동을 포함한 중심으로 이동하고 선택 해제 시 원래 색을 복원한다',()=>{
+  const a = [[126,35],[127,35],[127,36],[126,35]]
+  const b = [[127,36],[128,36],[128,37],[127,36]]
+  const complex = {id:'complex',floors:5,polygons:[[a],[b]]}
+  assert.deepEqual(buildingCenter(complex),{lon:127,lat:36})
+  const colors = new Map()
+  let ready = false
+  const scene = {
+    postRender:new C.Event(),requestRender(){},
+    primitives:{
+      add(batch) {
+        for (const inst of batch.geometryInstances) colors.set(inst.id,{color:inst.attributes.color.value})
+        return {get ready(){return ready},getGeometryInstanceAttributes:id=>colors.get(id)}
+      }
+    }
+  }
+  const {draw,select} = buildingLayer(C,scene)
+  draw([complex])
+  const original = Array.from(colors.values(),x=>x.color)
+  select('complex')
+  assert.equal(scene.postRender.numberOfListeners,1)
+  ready = true
+  scene.postRender.raiseEvent()
+  assert.equal(scene.postRender.numberOfListeners,0)
+  assert.equal(colors.size,2)
+  for (const {color} of colors.values()) assert.deepEqual([...color],[255,134,27,255])
+  select(null)
+  assert.deepEqual(Array.from(colors.values(),x=>x.color),original)
 })
 
 test('경계 중복을 제거하고 오류·수량 제한이 있으면 일부 자료로 표시한다',()=>{
@@ -76,7 +106,7 @@ test('빠른 이동 시 이전 요청을 취소하고 같은 화면과 재방문
 test('Cesium은 건물 층수를 높이로 변환하고 미상은 평면으로 표시하며 이전 묶음을 해제한다',()=>{
   const ring = [[127.14,36.82],[127.141,36.82],[127.141,36.821],[127.14,36.82]]
   const scene = {primitives:new C.PrimitiveCollection(),requestRender(){}}
-  const draw = buildingLayer(C,scene)
+  const {draw} = buildingLayer(C,scene)
   const items = [8,null].map((floors,id)=>({floors,id,polygons:[[ring]]}))
   draw(items)
   assert.equal(scene.primitives.length,1)

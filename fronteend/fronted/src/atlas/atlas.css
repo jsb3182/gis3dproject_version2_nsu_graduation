@@ -286,6 +286,12 @@ dialog a{font-weight:600;font-size:13px}
   .hybrid .toolbox>button:nth-child(2),.hybrid .toolbox>button:last-child{display:none}
   .legend.raised~.height-hint{bottom:97px}
 }
+@container map-area (max-width:635px){
+  .comparing .legend{bottom:calc(50% + 9px);left:10px;padding:7px 10px}
+  .comparing .legend~.height-hint{bottom:22px}
+  .comparing .legend.raised~.height-hint{bottom:102px}
+  .comparing .detail{max-height:43%;bottom:calc(50% + 5px);top:auto}
+}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 
 .mobility{margin-top:14px}

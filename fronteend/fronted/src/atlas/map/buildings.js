@@ -5,6 +5,19 @@ export const BUILDING_ZOOM = 14
 const MAX_BUILDINGS = 2200
 const CACHE_SIZE = 16
 
+export function buildingCenter(building) {
+  let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity
+  for (const [outer] of building.polygons) {
+    for (const [x,y] of outer) {
+      west = Math.min(west,x)
+      east = Math.max(east,x)
+      south = Math.min(south,y)
+      north = Math.max(north,y)
+    }
+  }
+  return {lon:(west+east)/2, lat:(south+north)/2}
+}
+
 export function sameView(a,b) {
   return Math.abs(a.lon - b.lon) < 1e-7 && Math.abs(a.lat - b.lat) < 1e-7 &&
     Math.abs(a.zoom - b.zoom) < 1e-4

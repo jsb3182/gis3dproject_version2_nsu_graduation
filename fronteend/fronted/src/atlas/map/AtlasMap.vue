@@ -24,7 +24,7 @@ import { VWorldBounds } from './basemap.js'
 
 const props = defineProps({
   shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, movements:Array,
-  buildingUrl: String, showBuildings: Boolean,
+  buildingUrl: String, showBuildings: Boolean, activeBuilding: String,
   userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean, showNetwork: Boolean
 })
 const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell', 'building', 'buildingState', 'networkError', 'imageryError'])
@@ -127,9 +127,13 @@ function markerStyle(feature) {
   return style
 }
 const shades = GRID_COLORS.map(c => new Style({fill: fill(c + '80'), stroke: stroke('#ffffffaa', 1)}))
+const highlighted = new Style({fill:fill('#ff9429bf'), stroke:stroke('#ac4c00',2), zIndex:1})
+const normal = new Style({fill:fill('#406e993b'), stroke:stroke('#3e6385ae',1)})
+const distant = new Style({fill:fill('#406e991a')})
 const footprints = new VectorLayer({
   zIndex:1.1,source:new VectorSource({wrapX:false}),
-  style:new Style({fill:fill('#406e993b'), stroke:stroke('#3e6385ae',1)})
+  style:(feature,resolution) => feature.get('building').id === props.activeBuilding
+    ? highlighted : resolution > 4 ? distant : normal
 })
 let buildings = []
 function drawFootprints() {
@@ -143,7 +147,7 @@ function drawFootprints() {
 const loader = buildingLoader(props.buildingUrl, (state,items) => {
   buildings = items
   drawFootprints()
-  scene?.drawBuildings(items)
+  scene?.buildings.draw(items,props.activeBuilding)
   emit('buildingState',{state,count:items.length})
 })
 function updateBuildings(retry = false) {
@@ -266,7 +270,7 @@ async function switchMode() {
     if (disposed || attempt !== revision) { next.destroy(); return }
     scene = next
     scene.go(last)
-    scene.drawBuildings(buildings)
+    scene.buildings.draw(buildings,props.activeBuilding)
     refresh3D()
   } catch {
     if (attempt === revision && !disposed) emit('error', '이 기기에서는 3D 지도를 열 수 없어 2D로 돌아왔습니다.')
@@ -310,6 +314,10 @@ onMounted(() => {
 watch(() => props.focus, pos => go(pos))
 watch(() => props.mode, switchMode, {flush:'post'})
 watch(() => props.showBuildings, () => updateBuildings())
+watch(() => props.activeBuilding, id => {
+  footprints.changed()
+  scene?.buildings.select(id)
+})
 watch([() => props.imagery,() => props.mode !== '3d'], updateImagery)
 watch(() => [props.shelters, props.selectedId, props.closedIds], updatePins)
 watch(() => [props.showGrid, props.cells], updateGrid)

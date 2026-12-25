@@ -6,7 +6,7 @@ import { BarChart3, Map as MapIcon, Route, Info, LocateFixed, Layers, Minus, Plu
 import { useAtlas } from './store.js'
 import { km, num, distance, ground, HOME } from './locations.js'
 import { GRID_COLORS } from './map/atlasData.js'
-import { METERS_PER_FLOOR } from './map/buildings.js'
+import { METERS_PER_FLOOR, buildingCenter } from './map/buildings.js'
 import { baseMaps, mapSources, tileBase, buildingEndpoint } from './map/basemap.js'
 import AtlasMap from './map/AtlasMap.vue'
 import SearchPanel from './SearchPanel.vue'
@@ -20,7 +20,9 @@ const tileEndpoint = tileBase({
   VITE_ATLAS_SUPABASE_URL:import.meta.env.VITE_ATLAS_SUPABASE_URL
 })
 const buildingUrl = buildingEndpoint(tileEndpoint)
-const basemap = ref(tileEndpoint ? 'street' : 'osm')
+const viewParam = new URLSearchParams(location.search).get('view')
+const directView = (!location.hash || location.hash === '#map') && ['3d','split'].includes(viewParam)
+const basemap = ref(tileEndpoint ? (directView ? 'aerial' : 'street') : 'osm')
 const imagery = computed(() => mapSources(basemap.value, tileEndpoint))
 function fallbackMap() {
   if (basemap.value === 'osm') return
@@ -35,6 +37,10 @@ const provider = communityMode({
 })
 
 const a = useAtlas()
+if (directView) {
+  a.mode = viewParam
+  a.focus = {...HOME,zoom:17}
+}
 const tabs = [{id: 'map', title: '지도 탐색', icon: MapIcon}, {id: 'analysis', title: '지역 분석', icon: BarChart3},
   {id: 'sim', title: '시뮬레이션', icon: Route}]
 const map = ref(), info = ref(), message = ref(''), layers = ref(false), open = ref(false), locating = ref(false)
@@ -85,11 +91,12 @@ function showCell(value) {
 }
 function showBuilding(value) {
   dismiss()
+  showBuildings.value = true
   building.value = value
   open.value = false
 }
 function nearby() {
-  const {lon,lat} = a.selected || a.view
+  const {lon,lat} = a.selected || (building.value && buildingCenter(building.value)) || a.view
   if (!hasGlobe.value) a.mode = '3d'
   showBuildings.value = true
   a.focus = {lon,lat,zoom:Math.max(a.view.zoom,17)}
@@ -208,7 +215,7 @@ onMounted(async () => {
   window.addEventListener('popstate', restoreTab)
   window.addEventListener('keydown', keyboard)
   await a.load()
-  if (location.hash) restoreTab()
+  if (location.hash && !directView) restoreTab()
 })
 onUnmounted(() => {
   clearTimeout(searchTimer)
@@ -254,12 +261,13 @@ onUnmounted(() => {
         <ResearchPanel v-else-if="a.area" @simulate="chooseTab('sim')" @info="info.showModal()"/>
         <div v-else class="empty">분석 결과를 준비하고 있습니다.</div>
       </aside>
-      <section class="geography" :class="{hybrid:hasGlobe, simulating:a.tab === 'sim'}" aria-label="대피소 지도">
+      <section class="geography" :class="{hybrid:hasGlobe, comparing:a.mode === 'split', simulating:a.tab === 'sim'}" aria-label="대피소 지도">
         <AtlasMap ref="map" :shelters="a.visible" :mode="a.mode" :selected-id="a.selectedId" :focus="a.focus"
           :user-location="a.location" :cells="a.cells" :closed-ids="a.closed" :show-grid="a.gridVisible"
           :show-network="network" @network-error="disableNetwork"
           :imagery="imagery" @imagery-error="fallbackMap"
-          :building-url="buildingUrl" :show-buildings="showBuildings" @building="showBuilding" @building-state="buildingState = $event"
+          :building-url="buildingUrl" :show-buildings="showBuildings" :active-building="building?.id"
+          @building="showBuilding" @building-state="buildingState = $event"
           :movements="a.movements"
           :show-shelters="a.pinsVisible" @view="a.view = $event" @select="onPin" @stack="showStack" @cell="showCell"
           @error="a.mode = '2d'; notify($event)"/>
@@ -345,6 +353,9 @@ onUnmounted(() => {
               <small>지상 층수에 층당 {{METERS_PER_FLOOR}}m를 적용했습니다. 실제 높이와 다를 수 있습니다.</small>
             </template>
             <p v-else>지상 층수 정보가 없어 외곽선만 표시합니다.</p>
+            <div class="action-row">
+              <button class="secondary" @click="nearby"><Box :size="15"/>선택 건물 3D로 보기</button>
+            </div>
           </template>
           <template v-else-if="cell">
             <div class="eyebrow">500m 격자 · 모의 인구</div>
