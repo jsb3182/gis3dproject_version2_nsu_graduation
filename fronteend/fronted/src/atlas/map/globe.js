@@ -1,9 +1,10 @@
 import { TILE_URL, WORLD_RESOLUTION, GRID_COLORS, cellBounds, clampZoom, splitPins } from './atlasData.js'
+import { nativeLayers } from './vworld3d.js'
 import { buildingLayer } from './globeBuildings.js'
 import coverage from './network.json'
 import { VWorldBounds } from './basemap.js'
 
-export async function createGlobe(element, onView, onSelect, onCell, onBuilding, onNetworkError, onImageryError, wms) {
+export async function createGlobe(element, onView, onSelect, onCell, onBuilding, onNetworkError, onImageryError, wms, endpoint, onState, onFootprint) {
   const base = import.meta.env.BASE_URL + 'cesium/'
   window.CESIUM_BASE_URL = base
   if (!document.querySelector('[data-atlas-cesium]')) {
@@ -69,6 +70,17 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     }
   }
   const buildings = buildingLayer(C, scene)
+  let terrainTimer, commanded
+  function onSurface() {
+    clearTimeout(terrainTimer)
+    terrainTimer = setTimeout(()=>{
+      if (!lastView || viewer.isDestroyed()) return
+      previousPins = []
+      previousTracks = previousMovements = undefined
+      go(lastView)
+    },420)
+  }
+  const native = nativeLayers(C,scene,endpoint,onState,onSurface)
   // 건물의 명암은 접속 시각에 따른 태양 위치에 영향을 받지 않도록 고정한다.
   scene.light = new C.DirectionalLight({direction:new C.Cartesian3(0.9, -0.4, -0.6)})
   scene.globe.baseColor = C.Color.fromCssColorString('#dce6ef')
@@ -76,7 +88,8 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
   scene.screenSpaceCameraController.maximumZoomDistance = 4000000
   const color = C.Color.fromCssColorString
   const position = C.Cartesian3.fromDegrees
-  const point = (x, y, h = 0) => position(x, y, h)
+  const elevation = (x,y) => input?.useNative ? scene.globe.getHeight(C.Cartographic.fromDegrees(x,y)) || 0 : 0
+  const point = (x,y,h=0) => position(x,y,elevation(x,y)+h)
   const centerPixel = () => new C.Cartesian2(element.clientWidth / 2, element.clientHeight / 2)
   const rangeFactor = lat => WORLD_RESOLUTION * Math.cos(lat * Math.PI / 180) *
     Math.max(1, element.clientHeight) / (2 * Math.tan(camera.frustum.fovy / 2))
@@ -87,22 +100,31 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
   const poles = scene.primitives.add(new C.PolylineCollection())
   const points = scene.primitives.add(new C.PointPrimitiveCollection())
   const labels = scene.primitives.add(new C.LabelCollection())
-  let previousMovements
+  let previousMovements,previousTracks
+  function updateTracks(tracks) {
+    if (tracks === previousTracks) return
+    previousTracks = tracks
+    trails.removeAll()
+    const line = (coords,access=false) => {
+      const positions = coords.map(([x,y])=>point(x,y,3))
+      if (positions.length < 2 || positions.every(p=>C.Cartesian3.equals(p,positions[0]))) return
+      const material = access
+        ? C.Material.fromType('PolylineDash',{color:color('#cb5413'),dashLength:12})
+        : C.Material.fromType('Color',{color:color('#007580')})
+      trails.add({positions,width:access ? 2.5 : 3,material})
+    }
+    for (const {track} of tracks) {
+      line(track.road)
+      track.access.forEach(pair=>line(pair,true))
+    }
+  }
   function updateMovements(groups) {
     if (groups === previousMovements) return
     previousMovements = groups
-    trails.removeAll()
     travellers.removeAll()
-    for (const {from, to, lon, lat, people, progress} of groups) {
-      const arcHeight = Math.min(130, 10000 * Math.hypot(to.lon-from.lon,to.lat-from.lat))
-      const altitude = t => 4 + 4 * t * (1-t) * arcHeight
-      const positions = Array.from({length:9}, (_,i) => {
-        const t = i / 8
-        return point(from.lon+(to.lon-from.lon)*t,from.lat+(to.lat-from.lat)*t,altitude(t))
-      })
-      trails.add({positions,width:1.6,material:C.Material.fromType('Color',{color:color('#063955').withAlpha(.7)})})
-      travellers.add({position:point(lon,lat,altitude(progress)),color:color('#006776'),
-        disableDepthTestDistance:Infinity, pixelSize:people < 100 ? 7 : people < 500 ? 10 : 13,outlineColor:C.Color.WHITE,outlineWidth:1.5})
+    for (const {lon,lat,people} of groups) {
+      travellers.add({position:point(lon,lat,5),color:color('#006776'),disableDepthTestDistance:Infinity,
+        pixelSize:people < 100 ? 7 : people < 500 ? 10 : 13,outlineColor:C.Color.WHITE,outlineWidth:1.5})
     }
   }
   const rectangles = []
@@ -128,7 +150,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
         if (!entry || entry.key !== key) {
           if (entry) entities.remove(entry.entity)
           const entity = entities.add({rectangle: {
-            coordinates: C.Rectangle.fromDegrees(...b.extent), height: 0,
+            coordinates: C.Rectangle.fromDegrees(...b.extent), classificationType:C.ClassificationType.TERRAIN,
             material: color(GRID_COLORS[b.level]).withAlpha(0.5)
           }})
           rectangles[index] = entry = {entity, key, level: b.level}
@@ -151,6 +173,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     camera.lookAt(point(pos.lon, pos.lat), new C.HeadingPitchRange(heading, pitch,
       rangeFactor(pos.lat) / 2 ** pos.zoom))
     camera.lookAtTransform(C.Matrix4.IDENTITY)
+    commanded = C.Cartesian3.clone(camera.positionWC)
     if (input) draw(input)
     scene.requestRender()
   }
@@ -168,7 +191,9 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     setImagery(input.imagery)
     network.show = input.showNetwork && !live
     if (remote) remote.show = input.showNetwork && live
+    native.update(!!endpoint && input.useNative,input.showBuildings && lastView.zoom >= 14)
     updateCells(showGrid ? cells : null)
+    updateTracks(input.tracks)
     updateMovements(input.movements)
     scene.requestRender()
     const signature = [lastView, shelters, selectedId, closedIds, showShelters, userLocation]
@@ -209,7 +234,11 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
   }
 
   camera.moveEnd.addEventListener(() => {
-    const p = camera.pickEllipsoid(centerPixel())
+    if (commanded && C.Cartesian3.distance(commanded,camera.positionWC) < 0.001) return
+    commanded = null
+    const pixel = centerPixel()
+    const ray = camera.getPickRay(pixel)
+    const p = (ray && scene.globe.pick(ray,scene)) || camera.pickEllipsoid(pixel)
     if (!p) return
     const q = C.Cartographic.fromCartesian(p)
     const lat = C.Math.toDegrees(q.latitude)
@@ -224,18 +253,42 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     if (input) draw(input)
   })
   viewer.screenSpaceEventHandler.setInputAction(e => {
-    const target = scene.pick(e.position)?.id
+    const picked = scene.pick(e.position)
+    const target = picked?.id
     if (target?.group) onSelect(target.group)
     else if (pickedCells.has(target?.id)) onCell(pickedCells.get(target.id))
     else if (target?.building) onBuilding(target.building)
+    else if (native.owns(picked)) {
+      const hit = scene.pickPositionSupported && scene.pickPosition(e.position)
+      if (hit) {
+        const location = C.Cartographic.fromCartesian(hit)
+        onFootprint(C.Math.toDegrees(location.longitude),C.Math.toDegrees(location.latitude))
+      }
+    }
     else onSelect([])
   }, C.ScreenSpaceEventType.LEFT_CLICK)
+  const overlay = []
+  function highlight(building) {
+    for (const previous of overlay.splice(0)) entities.remove(previous)
+    for (const [outer,...holes] of building?.polygons || []) {
+      const coords = ring => C.Cartesian3.fromDegreesArray(ring.slice(0,-1).flat())
+      const entity = entities.add({polygon:{
+        hierarchy:new C.PolygonHierarchy(coords(outer),holes.map(h=>new C.PolygonHierarchy(coords(h)))),
+        material:color('#ff861b').withAlpha(.72),classificationType:C.ClassificationType.BOTH
+      }})
+      entity.building = building
+      overlay.push(entity)
+    }
+    scene.requestRender()
+  }
   const resize = new ResizeObserver(() => {
     if (lastView && element.clientWidth && element.clientHeight) go(lastView)
   })
   resize.observe(element)
-  return {go, draw, buildings, orient, destroy() {
+  return {go, draw, buildings, highlight, orient, destroy() {
     resize.disconnect()
+    clearTimeout(terrainTimer)
+    native.destroy()
     cancelAnimationFrame(pending)
     viewer.destroy()
   }}

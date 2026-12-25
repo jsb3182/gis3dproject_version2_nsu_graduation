@@ -1,10 +1,10 @@
 <script setup>
 import { computed, watch } from 'vue'
-import { ChevronDown, ArrowUpRight, RotateCcw, Download, Info } from '@lucide/vue'
+import { Route, ChevronDown, ArrowUpRight, RotateCcw, Download, Info } from '@lucide/vue'
 import { num, ratio, formatWeek } from './locations.js'
 import { useAtlas } from './store.js'
 const a = useAtlas()
-const emit = defineEmits(['simulate', 'info'])
+const emit = defineEmits(['simulate', 'info', 'preview'])
 const analysis = computed(() => a.tab === 'analysis')
 const stats = computed(() => analysis.value ? a.reference : a.result)
 const delta = computed(() => stats.value.assigned - a.reference.assigned)
@@ -26,9 +26,9 @@ function exportSummary() {
     ['지수 반영 후 격자당 모의 인구',r.mobility.population], ['관외 이동 반영 전후 수요 차이',r.mobility.difference],
     ['속도(km/h)', cfg.speed], ['배정 방식', cfg.strategy], ['폐쇄 가정 시설 관리번호', analysis.value ? '' : cfg.closed],
     ['가상 후보지 수', r.additions.length], ['모의 인구', r.total], ['시간 내 도달 가능', r.reachable],
-    ['배정', r.assigned], ['미배정', r.unassigned], ['도로망 근사 배정', r.road],
-    ['거리 추정 배정', r.assigned - r.road], ['기준안 대비 배정 증감', delta.value],
-    ['모델', 'v2 / 500m 격자 / 시군구 이동 지수를 적용한 모의 수요'],
+    ['배정', r.assigned], ['미배정', r.unassigned], ['도로 경로 배정', r.road],
+    ['같은 격자 후보지 배정', r.assigned - r.road], ['기준안 대비 배정 증감', delta.value],
+    ['모델', 'v3 / 표준노드링크 2026-12-01 / 500m 격자 / 시군구 이동 지수 기반 모의 수요'],
     [], ['경과 시간(분)', '누적 도착 인원','이동 중','미배정'], ...r.arrivals.map((v, i) => [i, v,r.assigned-v,r.unassigned])
   ]
   const file = new Blob(['\uFEFF' + rows.map(row => row.join(',')).join('\r\n')], {type: 'text/csv;charset=utf-8'})
@@ -59,6 +59,12 @@ function exportSummary() {
       </div>
       <div class="bar"><i :style="{width: ratio(stats.assigned,stats.total)}"></i></div>
       <div class="metric-numbers"><span>배정 <b>{{num(stats.assigned)}}</b>명</span><span>미배정 <b>{{num(stats.unassigned)}}</b>명</span></div>
+    </div>
+    <div v-if="!analysis" class="road-preview">
+      <button class="secondary full" :disabled="!stats.tracks.length" @click="emit('preview')">
+        <Route :size="17"/>도로 경로 확대 재생 · {{num(stats.tracks.length)}}개 경로
+      </button>
+      <p class="hint">청록 실선은 도로, 주황 점선은 출발·도착 연결입니다. 보행 가능 여부가 확인되지 않은 연구용 경로입니다.</p>
     </div>
     <h2>이동시간 한도</h2>
     <div class="segments">
@@ -112,7 +118,7 @@ function exportSummary() {
       </div>
     </div>
     <p class="hint">시군구 관외 유입 건수 ÷ 유출 건수 × 100을 적용합니다. 실제 격자별 체류 인구는 알 수 없습니다.</p>
-    <p class="hint" v-if="!analysis">재생 중 청록색 점은 이동 그룹입니다. 선은 배정 방향을 나타내며 실제 보행 경로와 다릅니다.</p>
+    <p class="hint" v-if="!analysis">재생 중 청록색 점은 이동 그룹입니다. 격자를 선택하면 해당 경로를 확대해 볼 수 있습니다.</p>
     <label for="method" class="field-label">인원 배정 방식</label>
     <div class="select-field"><select id="method" v-model="cfg.strategy">
       <option value="capacity">수용 정원 내 최대 배정</option>
@@ -124,9 +130,9 @@ function exportSummary() {
       <dt>정원 부족 등으로 미배정</dt><dd>{{num(stats.reachable - stats.assigned)}}명</dd>
       <dt>시간 내 접근 불가</dt><dd>{{num(stats.unreachable)}}명</dd>
       <dt>배정 인원의 90% 도착</dt><dd>{{stats.p90 ? stats.p90 + '분' : '해당 없음'}}</dd>
-      <dt>배정 중 도로망 근사 사용</dt><dd>{{ratio(stats.road,stats.assigned)}}</dd>
+      <dt>도로를 따라 이동하는 인구</dt><dd>{{ratio(stats.road,stats.assigned)}}</dd>
     </dl>
-    <p class="hint">기존 도로 자료에 연결되지 않는 경로에는 직선거리의 1.3배를 적용했습니다. 실제 보행 경로나 혼잡을 반영한 예측과 차이가 있습니다.</p>
+    <p class="hint">표준노드링크에서 도로까지 각 250m 이내로 연결한 경로만 배정합니다. 같은 격자의 가상 후보지는 즉시 도착으로 처리합니다. 보도·횡단보도·교통 혼잡은 반영되지 않습니다.</p>
     <div class="action-row">
       <button class="secondary" @click="exportSummary"><Download :size="16"/>결과 CSV</button>
       <button class="secondary" @click="emit('info')"><Info :size="16"/>분석 방법</button>

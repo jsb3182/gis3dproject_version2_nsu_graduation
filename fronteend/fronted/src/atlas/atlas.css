@@ -150,6 +150,10 @@ main{display:flex;height:calc(100% - var(--header));position:relative}
 .bar{height:7px;background:#d6e2f7;border-radius:7px;margin-bottom:12px;overflow:hidden}
 .bar i{display:block;background:var(--blue);height:100%}
 .metric-numbers b{color:#122b59;font-size:13px}
+.road-preview{margin-top:14px}
+.road-preview .secondary{color:#006776;border-color:#afd4d6;background:#effafa}
+.road-preview .secondary:hover{background:#dff5f4}
+.road-preview .secondary:disabled{color:var(--muted);background:var(--wash)}
 .research h2{font-size:15px;margin:22px 0 11px}
 .hint{font-size:12px;line-height:1.7;margin:8px 0 13px}
 .segments{background:#edf1f7;border-radius:9px;padding:4px;display:flex}

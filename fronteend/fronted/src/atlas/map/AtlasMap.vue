@@ -23,11 +23,11 @@ import { buildingLoader, sameView } from './buildings.js'
 import { VWorldBounds } from './basemap.js'
 
 const props = defineProps({
-  shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, movements:Array,
-  buildingUrl: String, showBuildings: Boolean, activeBuilding: String,
+  shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, movements:Array, tracks:Array,
+  nativeUrl:String, useNative:Boolean, buildingUrl: String, showBuildings: Boolean, activeBuilding: String,
   userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean, showNetwork: Boolean
 })
-const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell', 'building', 'buildingState', 'networkError', 'imageryError'])
+const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell', 'building', 'buildingState', 'nativeState', 'networkError', 'imageryError'])
 const planar = ref(null), globe = ref(null), busy = ref(false), tileError = ref(false)
 const base = new OSM({crossOrigin: 'anonymous', maxZoom: 19})
 const background = new TileLayer({source:base, className:'base-tiles'})
@@ -88,6 +88,7 @@ const pins = new VectorLayer({zIndex: 2, style: markerStyle})
 const selection = new VectorLayer({zIndex: 3, source: new VectorSource(), style: markerStyle})
 const locate = new VectorLayer({zIndex: 4, source: new VectorSource()})
 const grid = new VectorLayer({zIndex: 1, source: new VectorSource()})
+const paths = new VectorLayer({zIndex:1.3,source:new VectorSource()})
 const traffic = new VectorLayer({zIndex:1.5,source:new VectorSource()})
 const view = new View({center: fromLonLat([HOME.lon, HOME.lat]), zoom: HOME.zoom, minZoom: 3, maxZoom: 19})
 let map, scene, revision = 0, last = {...HOME}, disposed = false
@@ -147,25 +148,50 @@ function drawFootprints() {
 const loader = buildingLoader(props.buildingUrl, (state,items) => {
   buildings = items
   drawFootprints()
-  scene?.buildings.draw(items,props.activeBuilding)
+  scene?.buildings.draw(props.useNative ? [] : items,props.activeBuilding)
+  syncSelected()
   emit('buildingState',{state,count:items.length})
 })
+function syncSelected() {
+  scene?.highlight(props.useNative && buildings.find(item=>item.id === props.activeBuilding))
+}
+function pickFootprint(lon,lat) {
+  const match = buildings.find(b=>new MultiPolygon(b.polygons).intersectsCoordinate([lon,lat]))
+  if (match) emit('building',match)
+  else emit('select',null)
+}
 function updateBuildings(retry = false) {
   loader.update(last,props.showBuildings && !!props.buildingUrl,retry)
 }
-const travelPath = new Style({stroke:stroke('#053c54a8',1.6)})
+const roadStyle = [new Style({stroke:stroke('#ffffffc7',5)}), new Style({stroke:stroke('#006e79',2.6)})]
+const accessStyle = new Style({stroke:new Stroke({color:'#c05310',width:2.3,lineDash:[5,5]})})
+function updatePaths() {
+  const source = paths.getSource()
+  source.clear(true)
+  if (props.mode !== '3d') {
+    const lines = []
+    function add(coords,style) {
+      const feature = new Feature(new LineString(coords.map(p=>fromLonLat(p))))
+      feature.setStyle(style)
+      lines.push(feature)
+    }
+    for (const {track} of props.tracks) {
+      add(track.road,roadStyle)
+      track.access.forEach(pair=>add(pair,accessStyle))
+    }
+    source.addFeatures(lines)
+  }
+  refresh3D()
+}
 const groupDots = [3,4.5,6].map(radius=>dot(radius,'#006776','#fff',1.5))
 function updateMovements() {
   if (props.mode === '3d') return refresh3D()
   const source = traffic.getSource()
   source.clear(true)
-  const xy = p=>fromLonLat([p.lon,p.lat])
-  source.addFeatures(props.movements.flatMap(group => {
-    const line = new Feature(new LineString([xy(group.from),xy(group.to)]))
+  source.addFeatures(props.movements.map(group => {
     const dotFeature = pointFeature(group)
-    line.setStyle(travelPath)
     dotFeature.setStyle(groupDots[group.people < 100 ? 0 : group.people < 500 ? 1 : 2])
-    return [line,dotFeature]
+    return dotFeature
   }))
   refresh3D()
 }
@@ -247,6 +273,7 @@ async function switchMode() {
     movePlanar(last)
     updatePins()
     updateGrid()
+    updatePaths()
     updateMovements()
     drawFootprints()
   }
@@ -266,11 +293,13 @@ async function switchMode() {
     const {createGlobe} = await import('./globe.js')
     if (disposed || attempt !== revision) return
     const next = await createGlobe(globe.value, fromGlobe, choose, cell => emit('cell', cell),
-      building => emit('building',building), networkFailure, () => emit('imageryError'), wms)
+      building => emit('building',building), networkFailure, () => emit('imageryError'), wms,
+      props.nativeUrl, state => emit('nativeState',state), pickFootprint)
     if (disposed || attempt !== revision) { next.destroy(); return }
     scene = next
     scene.go(last)
-    scene.buildings.draw(buildings,props.activeBuilding)
+    if (!props.useNative) scene.buildings.draw(buildings,props.activeBuilding)
+    syncSelected()
     refresh3D()
   } catch {
     if (attempt === revision && !disposed) emit('error', '이 기기에서는 3D 지도를 열 수 없어 2D로 돌아왔습니다.')
@@ -282,7 +311,7 @@ async function switchMode() {
 onMounted(() => {
   updateImagery()
   map = new OlMap({target: planar.value, controls: [], view,
-    layers: [background, ...imageryLayers, network, grid, footprints, traffic, pins, selection, locate]})
+    layers: [background, ...imageryLayers, network, grid, footprints, paths, traffic, pins, selection, locate]})
   map.on('change:size', updateBackground)
   map.on('moveend', () => {
     if (props.mode === '3d') return
@@ -297,7 +326,7 @@ onMounted(() => {
     if (!e.dragging) planar.value.style.cursor = map.hasFeatureAtPixel(e.pixel, {hitTolerance: 3}) ? 'pointer' : 'grab'
   })
   map.on('singleclick', e => {
-    const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter:layer => layer !== traffic})
+    const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter:layer => layer !== traffic && layer !== paths})
     if (f?.get('points')) choose(f.get('points'))
     else if (f?.get('building')) emit('building',f.get('building'))
     else if (f?.get('cell')) emit('cell', f.get('cell'))
@@ -305,6 +334,7 @@ onMounted(() => {
   })
   updatePins()
   updateGrid()
+  updatePaths()
   updateMovements()
   updateUser()
   if (props.focus) go(props.focus, false)
@@ -313,14 +343,21 @@ onMounted(() => {
 })
 watch(() => props.focus, pos => go(pos))
 watch(() => props.mode, switchMode, {flush:'post'})
-watch(() => props.showBuildings, () => updateBuildings())
+watch(() => props.showBuildings, () => { updateBuildings(); refresh3D() })
+watch(() => props.useNative, enabled => {
+  scene?.buildings.draw(enabled ? [] : buildings,props.activeBuilding)
+  syncSelected()
+  refresh3D()
+})
 watch(() => props.activeBuilding, id => {
   footprints.changed()
+  syncSelected()
   scene?.buildings.select(id)
 })
 watch([() => props.imagery,() => props.mode !== '3d'], updateImagery)
 watch(() => [props.shelters, props.selectedId, props.closedIds], updatePins)
 watch(() => [props.showGrid, props.cells], updateGrid)
+watch(() => props.tracks, updatePaths)
 watch(() => props.movements, updateMovements)
 watch(() => props.userLocation, updateUser)
 watch(() => [props.showNetwork, props.mode], ([visible, mode]) => {

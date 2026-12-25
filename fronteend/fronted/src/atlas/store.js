@@ -1,5 +1,6 @@
 import { computed, shallowRef, ref, reactive } from 'vue'
 import { defineStore } from 'pinia'
+import { attachRoads } from './roads.js'
 import { BASE, simulate, frame, movementFrame } from './simulation.js'
 import { DEFAULT_ZONE, HOME, distance, indexShelters, normalize } from './locations.js'
 
@@ -16,6 +17,7 @@ export const useAtlas = defineStore('atlas', () => {
   const province = ref(''), district = ref(''), query = ref(''), onlyBelow = ref(false)
   const zone = ref(DEFAULT_ZONE), config = reactive({...BASE}), minute = ref(BASE.minutes)
   const selectedId = ref(null), focus = shallowRef(null), gridVisible = ref(true)
+  const phase = ref(0)
   const pinsVisible = ref(true), playing = ref(false), showMovements = ref(true)
   const provinces = computed(() => [...new Set(shelters.value.map(s => s.province))])
   const districts = computed(() => [...new Set(shelters.value.filter(s => s.province === province.value)
@@ -49,8 +51,10 @@ export const useAtlas = defineStore('atlas', () => {
     return frame(result.value, minute.value)
   })
   const closed = computed(() => tab.value === 'sim' && config.closed ? [config.closed] : [])
+  const tracks = computed(() => tab.value === 'sim' && result.value && showMovements.value
+    ? result.value.tracks : [])
   const movements = computed(() => tab.value === 'sim' && result.value && showMovements.value
-    ? movementFrame(result.value,visible.value,minute.value) : [])
+    ? movementFrame(result.value,visible.value,minute.value+phase.value / 10) : [])
   const comparisons = computed(() => Object.entries(regions.value).map(([key, item]) => ({
     key, name: item.name, count: groups.value[key].length,
     stats: simulate(item, groups.value[key], {week: config.week, minutes: config.minutes,
@@ -64,7 +68,8 @@ export const useAtlas = defineStore('atlas', () => {
       const data = await read('shelters')
       shelters.value = indexShelters(data)
       loading.value = false
-      regions.value = (await read('simulation')).regions
+      const [dataSet,roads] = await Promise.all([read('simulation'),read('road-routes')])
+      regions.value = attachRoads(dataSet.regions,roads)
     } catch {
       if (loading.value) failed.value = true
       else simulationError.value = true
@@ -92,6 +97,6 @@ export const useAtlas = defineStore('atlas', () => {
   }
   return {shelters, regions, loading, failed, simulationError, tab, mode, view, location,
     province, district, query, onlyBelow, zone, config, minute, selectedId, focus, gridVisible, pinsVisible,
-    playing, provinces, districts, filtered, ordered, groups, area, sites, result, reference, visible,
+    playing, phase, tracks, provinces, districts, filtered, ordered, groups, area, sites, result, reference, visible,
     selected, cells, closed, movements, showMovements, comparisons, load, resetSearch, select, resetSim}
 })

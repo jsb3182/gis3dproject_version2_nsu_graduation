@@ -1,4 +1,5 @@
 import { distance } from './locations.js'
+import { makeTrack, along } from './roads.js'
 
 export const BASE = { speed: 4, minutes: 10, demand: 500, week: 0, strategy: 'capacity',
   closed: '', candidates: false }
@@ -111,13 +112,20 @@ export function simulate(zone, shelters, options = {}) {
   const arrivals = Array(cfg.minutes + 1).fill(0)
   const occupancy = new Map()
   let reachable = 0, assigned = 0, road = 0
-  const cells = zone.cells.map(point => {
+  const destinations = new Map([...shelters,...additions].map(s => [s.id,s]))
+  const tracks = []
+  const cells = zone.cells.map((point,i) => {
     const paths = []
-    const routes = point.routes.concat(additions.map(s => [s.id, 1.3 * distance(point, s), 0]))
-    for (const [id, meters, network] of routes) {
-      const minutes = Math.max(1, Math.ceil(60 * meters / (cfg.speed * 1000)))
+    // 도로망이 있으면 단절 구간은 미배정한다. 구버전 자료를 직접 읽는 경우에만 이전 계산을 유지한다.
+    const routes = zone.roads ? zone.roads[i] :
+      point.routes.concat(additions.map(s => [s.id, 1.3 * distance(point, s), 0]))
+    for (const [id, meters, geometry] of routes) {
+      const duration = 60 * meters / (cfg.speed * 1000)
+      const minutes = zone.roads && !meters ? 0 : Math.max(1, Math.ceil(duration))
       if (!limits.has(id) || minutes > cfg.minutes) continue
-      paths.push({id, minutes, network, meters, people: 0, weight: limits.get(id) / Math.max(1, meters) ** 2})
+      const network = zone.roads ? geometry.length >= 2 : !!geometry
+      paths.push({id, minutes, duration, network, geometry, meters, people: 0,
+        weight: limits.get(id) / Math.max(1, meters) ** 2})
     }
     paths.sort((a, b) => a.meters - b.meters)
     if (paths.length) reachable += population
@@ -131,6 +139,11 @@ export function simulate(zone, shelters, options = {}) {
     for (const r of c.paths) {
       c.served += r.people
       if (r.network) road += r.people
+      if (zone.roads && r.network) {
+        r.track = makeTrack(c,destinations.get(r.id),r.geometry)
+        tracks.push(r)
+      }
+      delete r.geometry
       arrivals[r.minutes] += r.people
       occupancy.set(r.id, (occupancy.get(r.id) || 0) + r.people)
       delete r.edge
@@ -139,7 +152,7 @@ export function simulate(zone, shelters, options = {}) {
   }
   for (let t = 1; t < arrivals.length; t++) arrivals[t] += arrivals[t - 1]
   const total = population * cells.length
-  return {total, assigned, unreachable: total - reachable, unassigned: total - assigned, road,
+  return {total, assigned, unreachable: total - reachable, unassigned: total - assigned, road, tracks,
     reachable, cells, arrivals, occupancy, additions, index, mobility,
     p90: assigned ? arrivals.findIndex(count => count >= assigned * 0.9) : null}
 }
@@ -148,11 +161,11 @@ export function frame(result, minute) {
   return result.cells.map(({lon, lat, size, population, paths, served}) => {
     const arrived = paths.reduce((n, r) => n + (r.minutes <= minute ? r.people : 0), 0)
     return {lon, lat, size, value: population ? 1 - arrived / population : 0, population, arrived,
-      travelling:served-arrived, unassigned:population-served}
+      travelling:served-arrived, unassigned:population-served, routes:paths.filter(p=>p.track)}
   })
 }
 
-// 선은 격자와 배정 시설의 관계만 나타낸다. 도착 시간은 배정에 사용한 이동 비용을 따른다.
+// 화면의 도착 집계는 분 단위다. 두 집계 사이에는 정해진 속도로 도로 위에서 이동한다.
 export function movementFrame(result, sites, minute) {
   const byId = new Map(sites.map(site => [site.id,site]))
   const movements = []
@@ -161,9 +174,10 @@ export function movementFrame(result, sites, minute) {
       if (minute >= path.minutes) continue
       const to = byId.get(path.id)
       if (!to) continue
-      const progress = Math.max(minute,0) / path.minutes
-      const lon = cell.lon + (to.lon-cell.lon)*progress
-      const lat = cell.lat + (to.lat-cell.lat)*progress
+      const progress = Math.min(1, Math.max(minute,0) / (path.track ? path.duration : path.minutes))
+      const {lon,lat} = path.track ? along(path.track,progress) : {
+        lon:cell.lon + (to.lon-cell.lon)*progress, lat:cell.lat + (to.lat-cell.lat)*progress
+      }
       movements.push({from:cell, to, lon, lat, people:path.people, progress})
     }
   }
