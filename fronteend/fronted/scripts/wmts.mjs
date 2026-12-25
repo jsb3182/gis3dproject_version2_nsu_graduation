@@ -1,3 +1,4 @@
+import {siteOrigin} from './site-origin.mjs'
 import assert from 'node:assert/strict'
 
 // 이미 검증한 XYZ 타일을 GDAL 등 REST 방식 WMTS 클라이언트에도 제공한다.
@@ -5,11 +6,7 @@ export function describeTiles(extent, matrices, base, env) {
   const [west,south,east,north] = extent
   assert.ok(extent.length === 4 && extent.every(Number.isFinite) && west < east && south < north)
   assert.match(base, /^\/(?:[A-Za-z0-9_-]+\/)*$/)
-  const owner = env.GITHUB_REPOSITORY_OWNER || 'jsb3182'
-  assert.match(owner, /^[A-Za-z0-9-]+$/)
-  const origin = env.PAGES_BASE ? `https://${owner}.github.io` :
-    env.VITE_ATLAS_SPRING === 'same-origin' ? 'http://127.0.0.1:8092' : 'http://127.0.0.1:4173'
-  const data = origin + base + 'data/'
+  const data = siteOrigin(env) + base + 'data/'
   const limits = [], levels = []
   const halfWorld = Math.PI * 6378137
   for (const {z,minRow,maxRow,minCol,maxCol} of matrices) {

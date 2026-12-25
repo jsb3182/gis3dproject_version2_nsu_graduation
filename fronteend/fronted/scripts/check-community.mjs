@@ -1,3 +1,4 @@
+import {siteOrigin} from './site-origin.mjs'
 import {mapService} from '../src/atlas/map/wms.js'
 import {checkSignupPolicy, probe} from './probe.mjs'
 import { communityMode } from '../src/api/community.js'
@@ -19,7 +20,7 @@ if (backend === 'supabase') {
   console.log('Supabase 익명 게시판 조회 검증 완료')
   const tiles = tileBase(process.env)
   if (tiles) {
-    const origin = 'https://' + (process.env.GITHUB_REPOSITORY_OWNER || 'jsb3182') + '.github.io'
+    const origin = siteOrigin(process.env)
     for (const name of ['street','aerial']) {
       for (const source of mapSources(name, tiles)) {
         // Cesium이 시작할 때 쓰는 최저 단계와 상세 단계의 응답을 모두 검증한다.
@@ -37,11 +38,29 @@ if (backend === 'supabase') {
       }
     }
     console.log('배포 출처에서 브이월드 일반지도·위성영상·지명 시작·상세 단계 응답 검증 완료')
+    if (process.env.ATLAS_HOSTING_ORIGIN) {
+      // 지도 타일이 정상이더라도 건물 조회의 인증 도메인이나 3D 표고 요청은 실패할 수 있다.
+      const check = async path => {
+        const url = '/functions/v1/' + path + '?forceFunctionRegion=ap-northeast-2'
+        const response = await probe(new URL(url,process.env.VITE_ATLAS_SUPABASE_URL), {headers:{Origin:origin}})
+        if (!response.ok || response.headers.get('access-control-allow-origin') !== origin) {
+          throw Error('출처별 지도 응답 오류 ' + path + ' HTTP ' + response.status)
+        }
+        return response
+      }
+      const batch = await (await check('atlas-buildings/16/55913/25549')).json()
+      const config = await (await check('atlas-vworld3d/bootstrap')).json()
+      const dem = await (await check('atlas-vworld3d/dem/12/34946/6050')).arrayBuffer()
+      if (!batch.buildings?.length || config.version !== '3.0' || dem.byteLength !== 65*65*4) {
+        throw Error('브이월드 건물 또는 표고 자료 오류')
+      }
+      console.log('건물 외곽선·3D 초기 설정·천안 표고 타일 확인 완료')
+    }
   }
 } else if (backend === 'off') {
   console.log('Supabase 미설정. 기존 공개 지도 기능만 게시합니다.')
 } else {
-  throw new Error('Pages에서 Spring 로컬 세션 설정을 사용할 수 없습니다.')
+  throw new Error('정적 배포에서 Spring 로컬 세션 설정을 사용할 수 없습니다.')
 }
 
 const service = mapService(process.env.VITE_ATLAS_GEOSERVER_ORIGIN)

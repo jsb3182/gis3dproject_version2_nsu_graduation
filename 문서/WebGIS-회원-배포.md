@@ -5,7 +5,7 @@
 | 실행 환경 | 회원 인증 | 게시글 보관 | 연결 조건 |
 | --- | --- | --- | --- |
 | Windows 전용 실행 | Spring Security 아이디·비밀번호, 세션 쿠키 | 로컬 PostgreSQL의 `atlas_spring.tb_post` | 아래 시작 스크립트 |
-| GitHub Pages | Supabase Auth 이메일·비밀번호 | Supabase의 `atlas_board.posts` | 마이그레이션 적용, 공개 키 설정과 조회 검증 |
+| Firebase Hosting 및 기존 GitHub Pages | Supabase Auth 이메일·비밀번호 | Supabase의 `atlas_board.posts` | 마이그레이션 적용, 공개 키 설정과 조회 검증 |
 | 공개 설정이 비어 있는 빌드 | 회원 메뉴 숨김 | 원격 요청 없음 | 지도·분석·시뮬레이션·WMTS 제공 |
 
 계정과 게시글은 두 저장소 사이에서 동기화되지 않는다. 과거 DB의 회원, 비밀번호, 게시글도 자동으로 옮기지 않는다. 공개 서버 장애 시 로그인 정보를 다른 서버로 전달하지 않는다.
@@ -33,27 +33,27 @@ pwsh -NoProfile -File .\backend\gisgraduation_version2_backend\Stop-Atlas.ps1
 
 ## 공개판에서 Supabase 사용하기
 
-운영 대상은 서울 리전의 [shelter-atlas](https://supabase.com/dashboard/project/ftmeorpmpdjklymzvnha)이다. 기존 geo-workbench와 회원, 공간 테이블, 인증 설정을 공유하지 않는다. [회원가입](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#signup), [로그인](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#login), [지역 게시판](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#board)은 새 탭에서 바로 열 수 있다.
+운영 대상은 서울 리전의 [shelter-atlas](https://supabase.com/dashboard/project/ftmeorpmpdjklymzvnha)이다. 기존 geo-workbench와 회원, 공간 테이블, 인증 설정을 공유하지 않는다. [회원가입](https://shelter-atlas-jsb3182.web.app/#signup), [로그인](https://shelter-atlas-jsb3182.web.app/#login), [지역 게시판](https://shelter-atlas-jsb3182.web.app/#board)은 새 탭에서 바로 열 수 있다.
 
 1. 운영 DB에는 이미 적용한 SQL을 다시 실행하지 않는다. 새 전용 프로젝트를 복원할 때는 빈 대상과 백업을 확인하고 [게시판](../db/migrations/2026122201_atlas_board.sql), [가입 검사와 권한](../db/migrations/2026122301_atlas_username.sql), [이메일 및 닉네임 검사](../db/migrations/2026122302_atlas_verified_email.sql) 순으로 한 번씩 적용한다. 두 번째 파일은 중간 단계다. 세 번째까지 적용한 후 [설정](../supabase/config.toml)의 가입 전 검사 함수를 연결한다. 이메일 주소 형식과 닉네임을 검사한다.
 2. Data API에 `public` 함수가 제공되는지 확인한다. `atlas_board`는 노출 스키마에 추가하지 않는다. [행 수준 보안](https://supabase.com/docs/guides/database/postgres/row-level-security)이 글 작성, 본인 수정·삭제를 제어한다. 조회 함수는 작성자 이메일·UUID를 응답에 담지 않는다. 닉네임은 글 작성 당시의 표시명이며 본인 인증 수단으로 사용하지 않는다.
 3. 공개판은 이메일과 비밀번호로 가입한다. [Supabase 가입 설정](https://supabase.com/docs/guides/auth/general-configuration)에서 이메일 가입을 허용하고 Confirm Email을 끈다. 배포 설정은 `auth.email.enable_confirmations = false`다. 비밀번호는 최소 10자, 닉네임은 1~20자다. 가입 직후 발급된 세션으로 로그인한다. **이메일 소유 여부는 검증하지 않는다.** 이메일이나 닉네임으로 관리자·작성자 권한을 부여하지 않는다. 게시글 작성자는 서버에서 세션의 회원 ID와 대조한다.
-4. GitHub 저장소의 Settings → Secrets and variables → Actions → Variables에서 아래 두 **저장소 변수**를 설정한다. 두 값은 브라우저에서도 공개된다. 관리자 키, `service_role`, DB 접속 비밀번호, JWT 서명 키는 등록하지 않는다.
+4. Firebase Hosting은 [직접 배포 절차](WebGIS-배포-운영.md#고정-주소에-직접-배포하기)에 따라 Supabase CLI가 공개 키를 조회한다. 기존 Pages도 갱신할 때는 GitHub 저장소의 Settings → Secrets and variables → Actions → Variables에서 아래 두 **저장소 변수**를 설정한다. 두 값은 브라우저에서도 공개된다. 관리자 키, `service_role`, DB 접속 비밀번호, JWT 서명 키는 등록하지 않는다.
 
 | 저장소 변수 | 허용 값 |
 | --- | --- |
 | `ATLAS_SUPABASE_URL` | `https://<프로젝트 참조 ID>.supabase.co` 형식의 프로젝트 주소, 마지막 슬래시 제외 |
 | `ATLAS_SUPABASE_PUBLISHABLE_KEY` | 같은 프로젝트의 `sb_publishable_`로 시작하는 공개 키 |
 
-5. 브이월드 배경지도는 [지도 운영 가이드](WebGIS-배포-운영.md)의 별도 설정을 따른다. 변수 변경만으로는 기존 사이트가 바뀌지 않는다. `codex/atlas-release`에서 [Pages 워크플로](../.github/workflows/atlas-pages.yml)를 다시 실행하거나 프론트 변경을 푸시한다. 배포 전에 이메일 가입 허용과 즉시 로그인 설정을 확인하고 비회원 권한으로 `atlas_feed`를 호출한다. 값이 한쪽만 있거나 조회에 실패하면 새 배포가 중단된다. 두 값을 모두 비우고 재빌드하면 게시판 메뉴를 숨기고 기존 원격 데이터는 유지한다.
+5. 브이월드 배경지도는 [지도 운영 가이드](WebGIS-배포-운영.md)의 별도 설정을 따른다. 기존 Pages의 변수만 변경해도 Firebase Hosting 배포는 그대로 유지된다. 기존 Pages를 배포하려면 `codex/atlas-release`에서 [Pages 워크플로](../.github/workflows/atlas-pages.yml)를 다시 실행하거나 프론트 변경을 푸시한다. 배포 전에 이메일 가입 허용과 즉시 로그인 설정을 확인하고 비회원 권한으로 `atlas_feed`를 호출한다. 값이 한쪽만 있거나 조회에 실패하면 새 배포가 중단된다. 두 값을 모두 비우고 재빌드하면 게시판 메뉴를 숨기고 기존 원격 데이터는 유지한다.
 6. 브라우저 탭별로 `sessionStorage`에 세션을 유지한다. 비회원의 글쓰기는 로그인을 거친다. 가입이나 로그인 뒤에는 작성하려던 화면으로 돌아간다.
 
 [Supabase 무료 요금제](https://supabase.com/pricing)는 비활성 1주 후 프로젝트가 일시 중지될 수 있다. 공개 지도와 [WMTS 타일](../python/README.md)은 Pages에서 제공하므로 회원 서버의 가동 상태와 별도로 사용할 수 있다.
 
 ## 공개판 점검
 
-- [가입](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#signup) 후 바로 게시판이 열리고 내 계정에 닉네임이 표시되는지 확인한다. 로그아웃하고 [로그인](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#login)으로 같은 계정을 확인한다.
-- [게시판](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#board)에서 점검 글을 작성한다. 다른 비회원 창에서 검색과 조회가 가능하고 수정·삭제 권한은 없는지 확인한다. 작성자 창에서 수정 후 삭제하고 로그아웃한다.
+- [가입](https://shelter-atlas-jsb3182.web.app/#signup) 후 바로 게시판이 열리고 내 계정에 닉네임이 표시되는지 확인한다. 로그아웃하고 [로그인](https://shelter-atlas-jsb3182.web.app/#login)으로 같은 계정을 확인한다.
+- [게시판](https://shelter-atlas-jsb3182.web.app/#board)에서 점검 글을 작성한다. 다른 비회원 창에서 검색과 조회가 가능하고 수정·삭제 권한은 없는지 확인한다. 작성자 창에서 수정 후 삭제하고 로그아웃한다.
 - [통합 검사](../.github/workflows/atlas-auth.yml)는 CI의 일회성 로컬 Supabase에서만 계정을 생성하고 [회원 검사](../fronteend/fronted/scripts/member-check.mjs)로 가입 직후 세션, 재로그인, 글 등록·조회·수정·삭제와 로그아웃을 검증한다. Pages 배포 전 운영 확인은 읽기 요청만 사용한다.
 - 배포 전에 루트와 `supabase/smtp/.gitignore`의 제외 규칙을 유지한다. `git check-ignore -v supabase/.temp/cli-latest supabase/.branches/_current_branch`로 경로를 확인하고 Git 인덱스와 푸시할 커밋 전체에 임시 파일·토큰·키가 없는지 검사한다.
 

@@ -10,7 +10,7 @@ for (const [, path] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
   assert.ok(path.startsWith(base) && existsSync(join('dist', path.slice(base.length))), path)
 }
 for (const path of ['cesium/index.js', 'cesium/Workers', 'cesium/Widgets/widgets.css',
-  'data/shelters.json', 'data/simulation.json']) {
+  'data/shelters.json', 'data/simulation.json', 'data/road-routes.json']) {
   assert.ok(existsSync(join('dist', path)), path)
 }
 const net = JSON.parse(readFileSync('src/atlas/map/network.json', 'utf8'))

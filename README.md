@@ -4,19 +4,21 @@
 
 ## 대피지도 공개판
 
-[전국 대피소 검색](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/) · [지역 분석](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#analysis) · [대피 시뮬레이션](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#sim)
+[기본 웹 주소](https://shelter-atlas-jsb3182.web.app/)는 Firebase Hosting에 직접 배포한다. 회원·게시판과 지도 API는 Supabase의 `shelter-atlas`에 연결한다. [직접 배포 절차](문서/WebGIS-배포-운영.md#고정-주소에-직접-배포하기)를 참고한다.
 
-[회원가입](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#signup) · [로그인](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#login) · [지역 게시판](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#board)
+[전국 대피소 검색](https://shelter-atlas-jsb3182.web.app/) · [지역 분석](https://shelter-atlas-jsb3182.web.app/#analysis) · [대피 시뮬레이션](https://shelter-atlas-jsb3182.web.app/#sim)
+
+[회원가입](https://shelter-atlas-jsb3182.web.app/#signup) · [로그인](https://shelter-atlas-jsb3182.web.app/#login) · [지역 게시판](https://shelter-atlas-jsb3182.web.app/#board)
 
 전국 등록 시설 17,290곳을 검색하고 천안시 동남구·서북구와 아산시 시설 인근에서 모의 배정 결과를 비교한다. 실제 개방 여부와 잔여 정원은 제공하지 않는다. 재난 시에는 관계기관의 최신 안내를 확인한다.
 
-- [3D 지형과 건물](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/?view=3d#map)은 브이월드 3D 지도 API의 수치표고와 입체모형을 사용한다. 레이어에서 층수 기반 추정 모형으로 전환할 수 있다.
-- [2D·3D 도로 대피 모의실험](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/?view=split#sim)에서 500m 격자와 12주 시군구 유입·유출 지수에 따른 모의 인구를 배정한다. 청록색 실선은 표준노드링크 도로, 주황색 점선은 추정 연결 구간이다. 차량용 도로 자료여서 보행 안전과 실제 통행 가능 여부는 별도 확인이 필요하다.
+- [3D 지형과 건물](https://shelter-atlas-jsb3182.web.app/?view=3d#map)은 브이월드 3D 지도 API의 수치표고와 입체모형을 사용한다. 레이어에서 층수 기반 추정 모형으로 전환할 수 있다.
+- [2D·3D 도로 대피 모의실험](https://shelter-atlas-jsb3182.web.app/?view=split#sim)에서 500m 격자와 12주 시군구 유입·유출 지수에 따른 모의 인구를 배정한다. 청록색 실선은 표준노드링크 도로, 주황색 점선은 추정 연결 구간이다. 차량용 도로 자료여서 보행 안전과 실제 통행 가능 여부는 별도 확인이 필요하다.
 - [공개판 실행·검증·복구](문서/WebGIS-배포-운영.md) · [전처리와 GeoServer 레이어 갱신](python/README.md) · [초기 개편 계획](문서/WebGIS-개편-배포-계획안.md)
 - 작업 브랜치는 `codex/atlas-release`이며, `fronteend/fronted`에서 Node.js 24로 `npm ci --ignore-scripts`와 `npm run dev`를 차례로 실행하면 된다. 키와 DB 없이 새 지도가 열린다.
 - [가입과 게시판 점검](문서/WebGIS-회원-배포.md#공개판-점검) · [독립 GeoServer 배포와 복구](문서/WebGIS-상시-GeoServer.md)
 - [회원·게시판 실행 및 Supabase 연결](문서/WebGIS-회원-배포.md) 가이드에 따라 Windows에서 `backend/gisgraduation_version2_backend/Start-Atlas.ps1`을 실행하면 [로컬 회원가입](http://127.0.0.1:8092/#signup)과 [게시판](http://127.0.0.1:8092/#board)을 사용할 수 있다. 공개판은 별도 Supabase 프로젝트 `shelter-atlas`를 쓴다. 비회원도 게시판을 조회할 수 있다. 가입 직후 로그인되며 사용자는 본인이 작성한 글을 수정·삭제할 수 있다.
-- GitHub Actions가 GeoServer에서 생성한 거리 계산 근거 레이어를 [WMTS로 공개한다](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml). 아래 졸업작품 원본 기록과 현재 운영 환경에는 차이가 있다. 실시간 알림은 제공하지 않는다.
+- GeoServer로 미리 만든 거리 계산 근거 레이어를 [WMTS로 공개한다](https://shelter-atlas-jsb3182.web.app/data/WMTSCapabilities.xml). 아래 졸업작품 원본 기록과 현재 운영 환경에는 차이가 있다. 실시간 알림은 제공하지 않는다.
 
 ---
 

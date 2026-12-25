@@ -1,8 +1,30 @@
 # 대피지도 운영 가이드
 
-[전국 지도](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/) · [지역 비교](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#analysis) · [모의실험](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#sim) · [배포 기록](https://github.com/jsb3182/gis3dproject_version2_nsu_graduation/actions/workflows/atlas-pages.yml)
+[전국 지도](https://shelter-atlas-jsb3182.web.app/) · [지역 비교](https://shelter-atlas-jsb3182.web.app/#analysis) · [모의실험](https://shelter-atlas-jsb3182.web.app/#sim) · [배포 기록](https://console.firebase.google.com/project/shelter-atlas-jsb3182/hosting)
 
 공개판은 교육·연구용이다. 재난 시에는 관계기관의 최신 안내를 따른다. 시설의 실제 개방 여부, 잔여 정원과 안전한 보행 경로는 이 화면에서 확인할 수 없다.
+
+## 고정 주소에 직접 배포하기
+
+[기본 웹 주소](https://shelter-atlas-jsb3182.web.app/)는 [Firebase Hosting](https://firebase.google.com/docs/hosting/quickstart)의 전용 사이트다. GitHub에 푸시할 필요가 없다. 웹 파일은 `shelter-atlas-jsb3182`에, 회원·게시판·브이월드 API는 Supabase의 `shelter-atlas`에 있다. 무료 플랜은 [전송량과 저장 용량 한도](https://firebase.google.com/docs/hosting/usage-quotas-pricing)가 있다.
+
+저장소 루트에서 PowerShell 7과 Node.js 24를 사용한다. 최초 설치나 의존성 변경 시 `npm.cmd ci --prefix fronteend/fronted --ignore-scripts --no-fund`를 실행한다. 각 CLI가 로그아웃된 경우에만 본인 터미널에서 로그인한다. 코드를 채팅이나 파일에 기록하지 않는다.
+
+```powershell
+npx.cmd --yes supabase@3.8.0 login
+npx.cmd --yes --ignore-scripts firebase-tools@16.0.1 login
+```
+
+[배포 스크립트](../fronteend/fronted/scripts/Deploy-AtlasHosting.ps1)는 대상 프로젝트와 공개 키를 확인하고 테스트·가입 설정·비회원 게시판 조회·지도 API·빌드 검사를 실행한다. 키를 환경 파일에 저장하지 않는다. 첫 명령은 서비스 연결을 검사하고 로컬에 빌드 결과를 만든다. 둘째 명령은 검사 후 `dist`만 직접 게시한다. Gitleaks가 있으면 `-Gitleaks`에 실행 파일의 절대 경로를 추가한다.
+
+```powershell
+pwsh -NoProfile -File ./fronteend/fronted/scripts/Deploy-AtlasHosting.ps1
+pwsh -NoProfile -File ./fronteend/fronted/scripts/Deploy-AtlasHosting.ps1 -Publish
+```
+
+- Supabase Auth의 Site URL은 `https://shelter-atlas-jsb3182.web.app/`이다. 웹 주소가 바뀌면 [설정 파일](../supabase/config.toml)과 지도 함수의 허용 출처를 함께 확인한다. 브라우저 세션은 탭과 주소별로 나뉘며 기존 회원은 새 주소에서 다시 로그인할 수 있다.
+- 함수 설정 `ATLAS_HOSTING_ORIGIN`은 `https://shelter-atlas-jsb3182.web.app`이다. 끝에 슬래시를 붙이지 않는다. `ATLAS_SITE_ORIGIN`은 기존 주소이자 브이월드 건물 데이터 API 인증키 발급 시 등록한 도메인이다. 건물 조회는 [브이월드의 서버 호출 규격](https://www.vworld.kr/dev/v4dv_2ddataguide2_s002.do?svcId=spbd&apiVer=2)에 따라 등록 도메인을 전달한다. 브라우저의 실제 출처는 별도로 검증한다.
+- [배포 이력](https://console.firebase.google.com/project/shelter-atlas-jsb3182/hosting)에서 이전 정상 버전을 선택해 웹 파일만 복구할 수 있다. Supabase의 함수·DB에는 영향을 주지 않는다.
 
 ## 무엇을 확인할 수 있나
 
@@ -35,11 +57,11 @@
 
 ## 도로 경로 재생
 
-[분할 화면으로 모의실험 열기](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/?view=split#sim)에서 재생을 누른다. **도로 경로 확대 재생**은 배정된 경로 중 꺾임점이 많은 경로로 이동한다. 특정 격자를 누르면 그 격자에서 배정된 경로를 선택할 수 있다. 경로 전체의 누적 거리를 따라 점을 이동하고 도착 인원은 분 단위로 집계한다. 청록 실선은 도로를 따라가고 양 끝의 주황 점선은 추정 연결이다. 도로와 경로는 [별도 생성 절차](../python/README.md)를 따른다. 보도, 계단과 횡단보도 정보가 없는 차량용 도로다.
+[분할 화면으로 모의실험 열기](https://shelter-atlas-jsb3182.web.app/?view=split#sim)에서 재생을 누른다. **도로 경로 확대 재생**은 배정된 경로 중 꺾임점이 많은 경로로 이동한다. 특정 격자를 누르면 그 격자에서 배정된 경로를 선택할 수 있다. 경로 전체의 누적 거리를 따라 점을 이동하고 도착 인원은 분 단위로 집계한다. 청록 실선은 도로를 따라가고 양 끝의 주황 점선은 추정 연결이다. 도로와 경로는 [별도 생성 절차](../python/README.md)를 따른다. 보도, 계단과 횡단보도 정보가 없는 차량용 도로다.
 
 ## 2D와 3D 동시 탐색
 
-- [2D+3D 바로 보기](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/?view=split#map)와 [3D 바로 보기](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/?view=3d#map)는 천안 중심의 위성영상과 건물이 보이는 축척으로 시작한다. 일반 주소는 기존 2D 지도로 열린다. 건물을 선택하면 양쪽에서 같은 건물이 주황색으로 바뀐다.
+- [2D+3D 바로 보기](https://shelter-atlas-jsb3182.web.app/?view=split#map)와 [3D 바로 보기](https://shelter-atlas-jsb3182.web.app/?view=3d#map)는 천안 중심의 위성영상과 건물이 보이는 축척으로 시작한다. 일반 주소는 기존 2D 지도로 열린다. 건물을 선택하면 양쪽에서 같은 건물이 주황색으로 바뀐다.
 - **2D+3D**를 선택하면 OpenLayers와 CesiumJS 지도가 나란히 열린다. 좁은 화면은 위아래로 나뉜다. 두 지도는 이동이 끝나면 중심과 확대 단계를 맞추고, 선택한 시설·배경지도·모의 인구·이동 그룹·재생 시각을 공유한다. 3D 회전과 시점 조절은 2D 방향을 바꾸지 않는다.
 - **주변 3D**는 선택 시설을, **건물 확대**는 선택 시설 또는 지도 중심을 확대한다. 건물을 누르면 이름과 지상 층수를 확인할 수 있다. **레이어 → 브이월드 건물**에서 두 지도에 표시할지 선택한다. WebGL을 열 수 없으면 2D에서 계속 탐색한다.
 - [브이월드 WebGL 3D 지도 API 3.0](https://www.vworld.kr/dev/v4dv_opnws3dmap3guide_s001.do)의 초기화와 세션 발급은 shelter-atlas에서 처리한다. 기존 CesiumJS에서 브이월드의 65×65 표고 타일과 3D Tiles 입체모형을 표시한다. 높이·경사는 모의 보행 속도에 반영하지 않는다. 3D 모형은 제공 지역과 확대 단계에 따라 상세도가 다르다.
@@ -48,7 +70,7 @@
 - 14단계부터 지도 중심 주변 16단계 타일 4개를 조회하고 5분 동안 최대 16개를 메모리에 보관한다. 각 타일에서 최대 1,000건을 받아 경계 중복을 제거한다. 최대 2,200동을 표시하며 조회 실패나 수량 제한이 있으면 일부 표시임을 안내한다. 건물 자료 제공에 장애가 생겨도 지도와 모의실험은 독립적으로 동작한다.
 - [건물 함수](../supabase/functions/atlas-buildings/buildings.mjs)는 기존 두 비밀값과 서울 리전을 재사용한다. 대상 프로젝트를 확인하고 저장소 루트에서 `npx.cmd --yes supabase@3.8.0 functions deploy atlas-buildings --remote=ftmeorpmpdjklymzvnha --use-api`로 이 함수만 배포한다. 브이월드 개발키에는 WMTS와 2D 데이터 API 사용 권한이 필요하다.
 
-## 개발과 배포
+## 로컬 개발과 기존 Pages 배포
 
 기존 폴더 이름을 유지했다. 공개 진입점은 `fronteend/fronted/src/atlas/main.js`다. 기존 `src/main.js`, `App.vue`, 라우터와 화면은 연구 이력으로 남아 있다. Vue 3·Pinia·Bootstrap Reboot와 전용 CSS를 사용한다. OpenLayers가 2D를 담당하고 CesiumJS는 3D를 선택할 때만 불러온다.
 
@@ -71,7 +93,7 @@ npm run preview
 
 [별도 GeoServer 설치와 연결](WebGIS-상시-GeoServer.md)을 마치고 `ATLAS_GEOSERVER_ORIGIN`을 설정하면 거리 계산 근거를 WMS로 요청한다. 주소를 비우거나 서버 요청에 실패하면 정적 WMTS를 사용한다. 공개판은 가입 직후 로그인된다. [회원·게시판 점검](WebGIS-회원-배포.md#공개판-점검)에서 확인 절차를 안내한다.
 
-GitHub Pages는 지도와 [WMTS 연결 문서](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml)를 제공한다. 분석 입력이나 생성 코드·타일이 달라지면 격리된 GeoServer가 타일을 렌더링하고 종료된다. 변경이 없으면 [체크섬](../python/webgis/tile_fingerprint.py)을 대조한 타일을 사용한다. 수동 실행하면 타일을 다시 만들고 GDAL로 연결 문서를 검사한다. 회원·게시판은 공개판에서 별도 프로젝트 `shelter-atlas`의 Supabase Auth와 RPC를 사용하고 로컬에서는 Spring 세션과 PostgreSQL을 사용한다. [가입·인증 설정 및 데이터 분리](WebGIS-회원-배포.md)를 확인한다.
+Firebase Hosting은 지도와 [WMTS 연결 문서](https://shelter-atlas-jsb3182.web.app/data/WMTSCapabilities.xml)를 제공한다. 분석 입력이나 생성 코드·타일이 달라지면 격리된 GeoServer가 타일을 렌더링하고 종료된다. 변경이 없으면 [체크섬](../python/webgis/tile_fingerprint.py)을 대조한 타일을 사용한다. 수동 실행하면 타일을 다시 만들고 GDAL로 연결 문서를 검사한다. 회원·게시판은 공개판에서 별도 프로젝트 `shelter-atlas`의 Supabase Auth와 RPC를 사용하고 로컬에서는 Spring 세션과 PostgreSQL을 사용한다. [가입·인증 설정 및 데이터 분리](WebGIS-회원-배포.md)를 확인한다.
 
 - `backend/gisgraduation_version2_backend`에서 JDK 17로 `.\mvnw.cmd test`를 실행한다. H2 기반 보안 테스트와 실제 PostGIS 연결 시험은 별도로 진행한다.
 - 로컬 Compose에 필요한 설정은 `.env.example`에 있다. 기존 `.env`를 덮어쓰지 말고 별도의 비공개 환경 파일에 새 DB 비밀번호, 제한 계정, GeoServer 관리 비밀번호와 지원 중인 이미지 태그를 지정한다. `docker compose --env-file .env.local config --quiet`로 점검한 뒤 `docker compose --env-file .env.local up -d db geoserver`로 두 서비스만 실행할 수 있다. 포트는 루프백의 DB 5432, GeoServer 8080, Spring 8081이다.
@@ -80,5 +102,5 @@ GitHub Pages는 지도와 [WMTS 연결 문서](https://jsb3182.github.io/gis3dpr
 
 ## 복구
 
-- 배포 장애가 생기면 마지막 성공 실행과 변경 목록을 확인한다. 문제를 일으킨 일반 커밋에 `git revert <커밋>`을 적용하고 테스트 후 같은 브랜치에 푸시한다. 분석 JSON, 타일과 범위 파일은 한 버전으로 유지한다. 자격 증명이 들어 있던 버전이나 보안 정리 이전 파일은 복원하지 않는다.
+- 기존 Pages에 배포 장애가 생기면 마지막 성공 실행과 변경 목록을 확인한다. 문제를 일으킨 일반 커밋에 `git revert <커밋>`을 적용하고 테스트 후 같은 브랜치에 푸시한다. 분석 JSON, 타일과 범위 파일은 한 버전으로 유지한다. 자격 증명이 들어 있던 버전이나 보안 정리 이전 파일은 복원하지 않는다.
 - 작업 전 사본에는 손상된 Git 객체와 일부 파일도 원형대로 남아 있다. 사본 전체로 현재 작업 폴더를 덮어쓰지 않는다. 현재 GitHub 작업 브랜치를 별도 폴더에 복제한 뒤 `git fsck --full`로 검사하고, 로컬에만 있던 연구 파일을 사본에서 골라 복구한다. 손상 파일은 검증된 현재 브랜치의 내용을 사용한다.
