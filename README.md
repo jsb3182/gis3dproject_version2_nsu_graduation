@@ -2,9 +2,13 @@
 
 > **유전 알고리즘 기반 대피소 최적 배치 및 3D WebGIS 시각화 시스템**
 
-## 대피지도 공개판
+## 천안시 시간대별 유동인구
 
-[기본 웹 주소](https://shelter-atlas-jsb3182.web.app/)는 Firebase Hosting에 직접 배포한다. 회원·게시판과 지도 API는 Supabase의 `shelter-atlas`에 연결한다. [직접 배포 절차](문서/WebGIS-배포-운영.md#고정-주소에-직접-배포하기)를 참고한다.
+[로컬 지도](http://127.0.0.1:5397/#hourly)에서 148개 법정리와 31개 법정동을 선택하고 500m 격자 집계를 열 수 있다. [Supabase 조회 API](https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly/status)는 격자 2,552개와 표준노드링크 경로 1,488개를 제공한다. 시간대별 관측 자료를 확보하기 전까지 화면은 격자 수를 표시한다. 새 화면은 로컬에서만 실행한다. [실행·CSV 규격·API 갱신 방법](문서/WebGIS-시간대별-유동인구.md)을 참고한다.
+
+## 기존 대피지도 공개판
+
+[기본 웹 주소](https://shelter-atlas-jsb3182.web.app/)는 이전에 Firebase Hosting에 게시한 버전이다. 이번 시간대별 분석 작업에서는 웹 호스팅을 갱신하지 않았다. 회원·게시판과 지도 API는 Supabase의 `shelter-atlas`에 연결한다. [직접 배포 절차](문서/WebGIS-배포-운영.md#고정-주소에-직접-배포하기)를 참고한다.
 
 [전국 대피소 검색](https://shelter-atlas-jsb3182.web.app/) · [지역 분석](https://shelter-atlas-jsb3182.web.app/#analysis) · [천안시 주제도](https://shelter-atlas-jsb3182.web.app/#themes) · [2D 주제도와 3D 건물](https://shelter-atlas-jsb3182.web.app/?view=split#themes) · [대피 시뮬레이션](https://shelter-atlas-jsb3182.web.app/#sim)
 

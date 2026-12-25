@@ -4,6 +4,10 @@
 
 공개판은 교육·연구용이다. 재난 시에는 관계기관의 최신 안내를 따른다. 시설의 실제 개방 여부, 잔여 정원과 안전한 보행 경로는 이 화면에서 확인할 수 없다.
 
+## 시간대별 격자 분석
+
+[로컬 실행과 Supabase API 갱신](WebGIS-시간대별-유동인구.md)을 따른다. 아래 Firebase 절차는 기존 웹 공개판을 별도로 갱신할 때만 사용한다.
+
 ## 고정 주소에 직접 배포하기
 
 [기본 웹 주소](https://shelter-atlas-jsb3182.web.app/)는 [Firebase Hosting](https://firebase.google.com/docs/hosting/quickstart)의 전용 사이트다. GitHub Pages 자동 배포를 중단했다. 저장소에 푸시해도 웹 사이트는 바뀌지 않는다. 웹 파일은 `shelter-atlas-jsb3182`에, 회원·게시판·브이월드 API는 Supabase의 `shelter-atlas`에 있다. 무료 플랜은 [전송량과 저장 용량 한도](https://firebase.google.com/docs/hosting/usage-quotas-pricing)가 있다.
