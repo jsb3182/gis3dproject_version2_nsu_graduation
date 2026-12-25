@@ -104,17 +104,26 @@ function huff(cells, limits) {
 
 export function simulate(zone, shelters, options = {}) {
   const cfg = {...BASE, ...options}
+  const measured = Object.hasOwn(options,'observations')
+  if (measured && (!Array.isArray(cfg.observations) || cfg.observations.length !== zone.cells.length ||
+      !Array.isArray(zone.roads) || zone.roads.length !== zone.cells.length || cfg.candidates ||
+      zone.cells.some((_,i)=>!Number.isSafeInteger(cfg.observations[i]) || cfg.observations[i]<0 ||
+        !Array.isArray(zone.roads[i]) || zone.roads[i].some(([,meters,line])=>
+          !Number.isFinite(meters) || meters<0 || !Array.isArray(line) || line.length<2)))) {
+    throw Error('격자별 집계와 도로 연결 자료를 확인하세요.')
+  }
   const additions = cfg.candidates ? candidateSites(zone) : []
   const limits = new Map([...shelters, ...additions]
     .filter(s => s.id !== cfg.closed && s.capacity > 0).map(s => [s.id, s.capacity]))
-  const mobility = mobilityDemand(zone,cfg.demand,cfg.week)
-  const {index,population} = mobility
+  const mobility = measured ? null : mobilityDemand(zone,cfg.demand,cfg.week)
+  const index = mobility?.index ?? null
   const arrivals = Array(cfg.minutes + 1).fill(0)
   const occupancy = new Map()
   let reachable = 0, assigned = 0, road = 0
   const destinations = new Map([...shelters,...additions].map(s => [s.id,s]))
   const tracks = []
   const cells = zone.cells.map((point,i) => {
+    const population = measured ? cfg.observations[i] : mobility.population
     const paths = []
     // 도로망이 있으면 단절 구간은 미배정한다. 구버전 자료를 직접 읽는 경우에만 이전 계산을 유지한다.
     const routes = zone.roads ? zone.roads[i] :
@@ -151,7 +160,7 @@ export function simulate(zone, shelters, options = {}) {
     assigned += c.served
   }
   for (let t = 1; t < arrivals.length; t++) arrivals[t] += arrivals[t - 1]
-  const total = population * cells.length
+  const total = cells.reduce((n,c)=>n+c.population,0)
   return {total, assigned, unreachable: total - reachable, unassigned: total - assigned, road, tracks,
     reachable, cells, arrivals, occupancy, additions, index, mobility,
     p90: assigned ? arrivals.findIndex(count => count >= assigned * 0.9) : null}

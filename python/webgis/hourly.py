@@ -93,6 +93,8 @@ def read_observations(path, codes):
             if None in row or None in row.values():
                 raise ValueError(f"{i}행 열 개수 오류")
             code, day, hour, value = (v.strip() for v in row.values())
+            if code in codes and not (day or hour or value):
+                continue  # 화면에서 내려받은 양식 중 작성하지 않은 행
             if code not in codes or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day):
                 raise ValueError(f"{i}행 천안 격자 코드 또는 날짜 오류")
             datetime.strptime(day, "%Y-%m-%d")
