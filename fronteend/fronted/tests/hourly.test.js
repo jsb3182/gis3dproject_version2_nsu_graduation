@@ -2,27 +2,24 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { reactive, nextTick } from 'vue'
 import { BASE, simulate } from '../src/atlas/simulation.js'
-import { HEADER, parseHourlyCSV, hourlySummary, observedScenario, validateHour } from '../src/atlas/hourly.js'
+import { validateSnapshot, hourlySummary, observedScenario, validateHour } from '../src/atlas/hourly.js'
 import { hourlyOrigin, useHourly } from '../src/atlas/useHourly.js'
 
 const x='가가10a10a', y='가가10a10b', z='가가10b10b'
 const codes=new Set([x,y,z])
 const date='2024-02-29'
-const csv=rows=>[HEADER,...rows].join('\r\n')
-const file=text=>new Blob([text],{type:'text/csv'})
-
-test('UTF-8 BOM, 따옴표, 한 자리 시각과 0명을 읽고 빈 인구는 미관측으로 유지한다',()=>{
-  const data=parseHourlyCSV('\uFEFF'+csv([z+',,,',x+','+date+',0,"0"',y+','+date+',00,',x+','+date+',23,9']),codes)
-  assert.deepEqual(data,{[date+'T00']:{[x]:0},[date+'T23']:{[x]:9}})
-})
-test('중복, 날짜·시각, 음수·소수, 다른 격자, 빈 자료와 추가 필드를 거부한다',()=>{
-  const first=x+','+date+',0,1'
-  for (const rows of [
-    [],[z+',,,1'],[z+','+date+',,'],[x+','+date+',00,'],[first,x+','+date+',00,2'],[x+',2023-02-29,0,1'],
-    [x+','+date+',24,0'],['기타,'+date+',1,1'],[first+',1'],
-    ...['-1','1.1','00000000','1E2','35명'].map(v=>[x+','+date+',01,'+v])
-  ]) assert.throws(()=>parseHourlyCSV(csv(rows),codes))
-  assert.throws(()=>parseHourlyCSV('name,date,hour,population\n'+first,codes))
+const snapshot=(hours={},unit='grid')=>({version:1,timezone:'Asia/Seoul',
+  state:Object.keys(hours).length ? 'available' : 'unconfigured',unit,source:'기관 검증',stamps:Object.keys(hours).sort(),hours})
+test('시각과 명세가 일치하는 자료만 지도에 전달한다',()=>{
+  const catalog={codes}
+  const valid=snapshot({[date+'T00']:{[x]:0}})
+  assert.equal(validateSnapshot(valid,catalog),valid)
+  for (const patch of [{state:'unavailable'},{unit:'city'},{stamps:[]},{source:''},{version:2}]) {
+    assert.throws(()=>validateSnapshot({...valid,...patch},catalog))
+  }
+  for(const stamp of ['2025-02-29T12',date+' 03',date+'T24']) {
+    assert.throws(()=>validateSnapshot(snapshot({[stamp]:{[x]:0}}),catalog))
+  }
 })
 test('공개 API의 시간과 코드, 시간대와 카운트도 재검증한다',()=>{
   const stamp=date+'T09'
@@ -70,10 +67,9 @@ function fixture() {
       row('44133','서북구',[0],[]),row('44133123','예시동',[0],[])]}
   }}
   const roads={version:1,access:250,regions:{34011:points.map(p=>[p.lon,p.lat,p.paths]),34012:[[127,36.8,[]]]}}
-  const status={version:1,timezone:'Asia/Seoul',stamps:[]}
-  return {a,data:{grid,roads,status}}
+  return {a,data:{grid,roads,latest:snapshot()}}
 }
-test('로컬 CSV를 읽고 구·리·시간을 바꿔도 입력 데이터는 전송하지 않는다',async()=>{
+test('API 집계가 생기면 최신 시간으로 이동하고 관측 격자만 배정한다',async()=>{
   const {a,data}=fixture(), requests=[]
   const h=useHourly(a,async name=>{requests.push(name);return data[name]})
   await h.load()
@@ -83,7 +79,10 @@ test('로컬 CSV를 읽고 구·리·시간을 바꿔도 입력 데이터는 전
   assert.ok(h.example.track)
   assert.equal(h.result,null)
   assert.equal(h.layer.meta.title,'500m 격자 수')
-  await h.importCSV(file(csv([x+','+date+',09,7',y+','+date+',9,4',x+','+date+',14,16',z+','+date+',14,0'])))
+  data.latest=snapshot({[date+'T09']:{[x]:7,[y]:4},[date+'T14']:{[x]:16,[z]:0}})
+  await h.refresh()
+  assert.equal(h.hour,'14')
+  h.hour='09'
   assert.equal(h.hour,'09')
   assert.equal(h.layer.peak,16)
   assert.equal(h.layer.hot.reduce((n,p)=>n+p.heatWeight,0),11)
@@ -106,10 +105,9 @@ test('로컬 CSV를 읽고 구·리·시간을 바꿔도 입력 데이터는 전
   assert.equal(h.result.total,0)
   assert.equal(h.series[14].n,1)
   assert.equal(h.layer.hot.length,0)
-  await assert.rejects(h.importCSV(file('invalid')))
-  assert.equal(h.result.total,0)
-  await h.clearCSV()
-  assert.deepEqual(requests.sort(),['grid','roads','status'])
+  data.latest=snapshot()
+  await h.refresh()
+  assert.deepEqual(requests,['grid','roads','latest','latest','latest'])
   assert.deepEqual(h.dates,[])
   assert.equal(h.result,null)
   assert.equal(h.cells.length,0)
@@ -117,25 +115,47 @@ test('로컬 CSV를 읽고 구·리·시간을 바꿔도 입력 데이터는 전
   assert.equal(h.movements.length,0)
 })
 
-test('공개 집계는 날짜별로 가져오고 늦게 도착한 전날 응답은 버린다',async()=>{
+test('새 시각을 따라가되 직접 선택한 과거 시각은 유지하고 조회 실패 시 재생을 중지한다',async()=>{
   const {a,data}=fixture()
-  data.status.stamps=[date+'T07','2024-03-01T14']
-  let release
-  const delayed=new Promise(resolve=>{release=resolve})
-  const h=useHourly(a,async name=>{
-    if (name==='hours/2024-02-29/07') return delayed
-    if (name==='hours/2024-03-01/14') return {stamp:'2024-03-01T14',timezone:'Asia/Seoul',counts:{[x]:2}}
-    return data[name]
-  })
+  data.latest=snapshot({[date+'T08']:{[x]:1},[date+'T09']:{[x]:2}})
+  const h=useHourly(a,async name=>data[name])
   await h.load()
-  assert.equal(h.result.total,2)
-  const old=h.selectDate(date)
+  assert.equal(h.hour,'09')
+  const first=h.result
+  await h.refresh()
+  assert.equal(first,h.result)
+  data.latest=snapshot({...data.latest.hours,'2024-03-01T10':{[x]:7}})
+  await h.refresh()
+  assert.equal(h.hour,'10')
+  h.selectDate(date)
+  h.hour='08'
+  data.latest=snapshot({...data.latest.hours,'2024-03-01T11':{[x]:4}})
+  await h.refresh()
+  assert.equal(h.date,date)
+  assert.equal(h.result.total,1)
+  data.latest=undefined
+  await h.refresh()
+  assert.equal(h.state,'unavailable')
   assert.equal(h.result,null)
-  await h.selectDate('2024-03-01')
-  release({stamp:date+'T07',timezone:'Asia/Seoul',counts:{[z]:49}})
-  await old
-  assert.equal(h.date,'2024-03-01')
-  assert.equal(h.result.total,2)
+  assert.equal(h.tracks.length,0)
+})
+
+test('리별 합계만 있으면 구역 색상과 통계만 제공하고 임의로 격자를 배분하지 않는다',async()=>{
+  const {a,data}=fixture()
+  data.latest=snapshot({[date+'T01']:{4413112301:8,44133123:0}},'area')
+  const h=useHourly(a,async name=>data[name])
+  await h.load()
+  assert.equal(h.areaOnly,true)
+  assert.equal(h.series[1].total,8)
+  assert.equal(h.series[1].n,2)
+  assert.equal(h.result,null)
+  assert.equal(h.layer.metric,'area')
+  assert.equal(h.layer.areas.find(r=>r.code==='4413112302').value,null)
+  assert.equal(h.layer.areas.find(r=>r.code==='44133123').value,0)
+  assert.equal(h.tracks.length,0)
+  assert.match(hourlySummary(h.frame,h.day,h.date,true),/예시동,0/)
+  h.selected='4413112302'
+  assert.equal(h.series[1].total,null)
 })
 
 test('경로 좌표나 격자 코드가 잘못되면 임의로 연결하지 않는다',async()=>{

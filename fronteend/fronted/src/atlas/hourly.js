@@ -1,37 +1,26 @@
-import { atLevel, classify, validateDistricts } from './districts.js'
+import { atLevel, classify, heatColors, noData, validateDistricts } from './districts.js'
 import { attachRoads, makeTrack } from './roads.js'
 import { simulate } from './simulation.js'
 
-export const HEADER = 'GRID_CD,date,hour,population'
 export const clockHours = Array.from({length:24},(_,i)=>String(i).padStart(2,'0'))
 const validDate = s => /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(s) &&
   Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s+'T')
 
-export function parseHourlyCSV(text,codes) {
-  // 네 개의 정형 필드에 쉼표나 줄바꿈은 허용하지 않는다.
-  const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/)
-  const fields=line=>line.split(',').map(v=>v.trim().replace(/^"([^"]*)"$/,'$1'))
-  if (fields(lines[0]).join(',')!==HEADER) throw Error('첫 줄은 '+HEADER+' 순서로 작성하세요.')
-  const hours={}, seen=new Set()
-  for (let i=1;i<lines.length;i++) {
-    if (!lines[i].trim()) continue
-    const row=fields(lines[i])
-    const [code,date,hour,value]=row
-    const where=(i+1)+'행 '
-    if (row.length!==4) throw Error(where+'열은 4개여야 합니다.')
-    if (!codes.has(code)) throw Error(where+'천안시 500m 격자 코드를 확인하세요.')
-    if (!date && !hour && !value) continue // 다운로드한 양식에서 채우지 않은 코드 행
-    if (!validDate(date) || !/^(?:[01]?\d|2[0-3])$/.test(hour)) throw Error(where+'날짜와 시각을 확인하세요.')
-    const stamp=date+'T'+hour.padStart(2,'0')
-    if (seen.has(code+stamp)) throw Error(where+'같은 격자와 시각이 중복됩니다.')
-    seen.add(code+stamp)
-    if (!value) continue
-    if (!/^\d{1,7}$/.test(value)) throw Error(where+'인구는 0 이상 7자리 이하 정수로 입력하세요.')
-    const counts=hours[stamp] ??= {}
-    counts[code]=Number(value)
+export function validateSnapshot(info,catalog) {
+  if (info?.version!==1 || info.timezone!=='Asia/Seoul' || !Array.isArray(info.stamps) ||
+      !info.hours || !['available','empty','unavailable','unconfigured'].includes(info.state)) throw Error('자료 형식 오류')
+  const stamps=Object.keys(info.hours).sort()
+  if (JSON.stringify(stamps)!==JSON.stringify(info.stamps) || (info.state==='available')!==!!stamps.length) {
+    throw Error('제공 시각 불일치')
   }
-  if (!Object.keys(hours).length) throw Error('인구가 입력된 행이 없습니다.')
-  return hours
+  if (!stamps.length) return info
+  if (!['grid','area'].includes(info.unit) || !info.source) throw Error('자료 기준 오류')
+  const ids=info.unit==='area' ? new Set(catalog.rows.map(r=>r.code)) : catalog.codes
+  for (const stamp of stamps) {
+    if (!validDate(stamp.slice(0,10)) || stamp[10]!=='T' || !clockHours.includes(stamp.slice(11))) throw Error('집계 시각 오류')
+    validateHour({stamp,timezone:info.timezone,counts:info.hours[stamp]},stamp,ids)
+  }
+  return info
 }
 
 export function validateHour(record,stamp,codes) {
@@ -85,11 +74,15 @@ export function countScope(points,counts) {
 }
 
 // 빈 합계와 실제 0인 합계를 CSV에서도 구별한다.
-export function hourlySummary(rows,day,date) {
-  const lines=['날짜,한국시각,법정구역코드,구,리·동,전체격자,관측격자,관측인구합계']
+export function hourlySummary(rows,day,date,areaOnly=false) {
+  const lines=areaOnly ? ['날짜,한국시각,법정구역코드,구,리·동,관측인구합계'] : ['날짜,한국시각,법정구역코드,구,리·동,전체격자,관측격자,관측인구합계']
   for (const hour of clockHours) {
     if (!day[hour]) continue
     for (const r of rows) {
+      if (areaOnly) {
+        lines.push([date,hour,r.code,r.district,r.name,day[hour][r.code]].join(','))
+        continue
+      }
       const {n,total}=countScope(r.points,day[hour])
       lines.push([date,hour,r.code,r.district,r.name,r.points.length,n,total].join(','))
     }
@@ -98,7 +91,17 @@ export function hourlySummary(rows,day,date) {
 }
 
 // 해당 날짜와 시간에 존재하는 관측값만 표시한다. 배정 인원은 히트맵 가중치에 영향을 주지 않는다.
-export function hourlyLayer(rows,counts,peak) {
+export function hourlyLayer(rows,counts,peak,areaOnly=false) {
+  if (areaOnly && counts) {
+    const ceiling=Math.ceil(peak/5)*5
+    const buckets=heatColors.map((color,i)=>({min:ceiling*i/5,max:ceiling*(i+1)/5,color}))
+    const areas=rows.map(r=>{
+      const value=counts[r.code] ?? null
+      const color=value==null ? noData : heatColors[ceiling ? Math.min(4,Math.floor(5*value/ceiling)) : 0]
+      return {...r,value,color}
+    })
+    return {areas,ceiling,buckets,metric:'area',meta:{title:'리·동별 유동인구',unit:'명'}}
+  }
   if (!counts) {
     const layer=classify(rows.map(r=>({...r,n:r.points.length,demand:r.points.length||null})),'demand')
     return {...layer,meta:{title:'500m 격자 수',unit:'개'}}

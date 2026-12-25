@@ -1,32 +1,44 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { ChevronDown, Download, FileUp, Info, Play, Route, X } from '@lucide/vue'
+import { computed, onMounted, onUnmounted } from 'vue'
+import { ChevronDown, Download, RefreshCw, Info, Play, Route, X } from '@lucide/vue'
 import { useAtlas } from './store.js'
 import { km, num } from './locations.js'
-import { HEADER, hourlySummary } from './hourly.js'
+import { hourlySummary } from './hourly.js'
 
 const props=defineProps({h:{type:Object,required:true}})
 const emit=defineEmits(['pick','fit','preview','simulate','info'])
-const cfg=useAtlas().config
-const input=ref(), warning=ref(''), importing=ref(false)
+const atlas=useAtlas()
+const cfg=atlas.config
 const top=computed(()=>Math.max(1,...props.h.series.map(s=>s.total ?? 0)))
-const title=s=>s.time+'시 · '+(s.total==null ? '관측값 없음' : num(s.total)+'명 · '+num(s.n)+'개 격자')
-async function importFile(event) {
-  const file=event.target.files[0]
-  if (!file) return
-  importing.value=true
-  warning.value=''
-  try { await props.h.importCSV(file) }
-  catch (e) { warning.value=e.message+' 파일을 적용하지 않았습니다.' }
-  finally { importing.value=false; event.target.value='' }
+const interval=15*60*1000
+let timer
+let lastCheck=0
+function check(force=false) {
+  if (!force && (document.hidden || atlas.playing || Date.now()-lastCheck<interval)) return
+  if (props.h.status!=='ready' || props.h.reading) return
+  lastCheck=Date.now()
+  return props.h.refresh()
 }
-function download(report=false) {
-  const {points,scope,frame,day,date}=props.h
-  const csv=report ? hourlySummary(frame,day,date) :
-    '\uFEFF'+[HEADER,...points.map(p=>p.code+',,,')].join('\r\n')
+const onVisible=()=>check()
+onMounted(()=>{
+  check()
+  timer=setInterval(onVisible,interval)
+  document.addEventListener('visibilitychange',onVisible)
+})
+onUnmounted(()=>{
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange',onVisible)
+})
+const current=computed(()=>props.h.series.find(item=>item.time===props.h.hour))
+const checked=computed(()=>props.h.checkedAt ? new Date(props.h.checkedAt).toLocaleString('ko-KR',
+  {timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '')
+const title=s=>s.time+'시 · '+(s.total==null ? '관측값 없음' : num(s.total)+'명 · '+num(s.n)+(props.h.areaOnly?'개 구역':'개 격자'))
+function download() {
+  const {scope,frame,day,date,areaOnly}=props.h
+  const csv=hourlySummary(frame,day,date,areaOnly)
   const link=document.createElement('a')
   link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
-  link.download=scope+(report ? '_'+date+'_시간별_관측합계.csv' : '_500m_집계양식.csv')
+  link.download=scope+'_'+date+'_시간별_관측합계.csv'
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
@@ -57,6 +69,12 @@ function download(report=false) {
         </select><ChevronDown/>
       </label>
 
+      <div class="sync">
+        <span>Supabase · 15분마다 확인</span>
+        <button @click="check(true)" :disabled="h.reading">
+          <RefreshCw :size="14" :class="{spinner:h.reading}"/>{{h.reading ? '확인 중' : '다시 확인'}}
+        </button>
+      </div>
       <section v-if="h.dates.length" class="time-pane">
         <div class="metric-top"><b>관측 시각</b><span>한국 표준시</span></div>
         <div class="row-fields">
@@ -82,18 +100,27 @@ function download(report=false) {
           </div>
           <div class="ticks"><span>00시</span><span>06시</span><span>12시</span><span>18시</span><span>23시</span></div>
         </template>
-        <small>출처 · {{h.source}}</small>
+        <small>출처 · {{h.source}}<br>API 확인 {{checked}} · 한국 시각</small>
         <div class="report" v-if="h.counts">
-          <button class="quiet" :disabled="!h.observedPoints.length" @click="emit('fit')">관측 범위 보기</button>
-          <button class="quiet" @click="download(true)"><Download :size="14"/>리·동별 시간 통계</button>
+          <button class="quiet" :disabled="!h.areaOnly && !h.observedPoints.length" @click="emit('fit')">관측 범위 보기</button>
+          <button class="quiet" @click="download"><Download :size="14"/>리·동별 시간 통계</button>
         </div>
       </section>
-      <section v-else class="no-hours">
-        <h2>아직 시간대별 관측값이 없습니다</h2>
-        <p>지금 지도 색은 리·동별 500m 격자 수입니다. 집계 CSV를 열면 인구 히트맵과 도로 대피 분석이 표시됩니다.</p>
+      <section v-else class="no-hours" role="status">
+        <h2 v-if="h.reading">시간대별 관측 자료를 확인하고 있습니다</h2>
+        <h2 v-else-if="h.state==='unconfigured'">유동인구 제공 API 연결 대기</h2>
+        <h2 v-else-if="h.state==='unavailable'">{{h.error || '제공처의 집계를 확인할 수 없습니다'}}</h2>
+        <h2 v-else>현재 제공되는 관측값이 없습니다</h2>
+        <p>지도 색은 리·동별 500m 격자 수입니다. 시간대별 인구가 제공되면 자동으로 반영됩니다.</p>
+        <a v-if="h.state==='unconfigured'" href="https://alldam.chungnam.go.kr/bigdata/collect/view.chungnam?menuCd=DOM_000000201002003000&amp;dataGubun=PRV&amp;apiIdx=3124" target="_blank" rel="noopener">충남 올담의 공개 범위 확인</a>
       </section>
 
-      <section v-if="h.counts" class="scope-stats" aria-live="polite">
+      <section v-if="h.counts && h.areaOnly" class="scope-stats" aria-live="polite">
+        <div class="metric-top"><b>{{h.scope}} · {{h.hour}}시</b><span>관측 {{current.n}} / {{h.frame.length}}개 구역</span></div>
+        <div class="stat-focus"><strong>{{current.total==null ? '미관측' : num(current.total)+'명'}}</strong><span>리·동 합계</span></div>
+        <p>구역별 합계만 제공되어 500m 격자 출발 인원이 필요한 대피 배정은 계산하지 않습니다.</p>
+      </section>
+      <section v-else-if="h.counts" class="scope-stats" aria-live="polite">
         <div class="metric-top"><b>{{h.scope}} · {{h.hour}}시</b>
           <span>관측 {{num(h.result?.cells.length || 0)}} / {{num(h.points.length)}}개</span>
         </div>
@@ -112,23 +139,7 @@ function download(report=false) {
         </p>
       </section>
 
-      <div class="file-actions">
-        <input ref="input" type="file" accept=".csv,text/csv" hidden @change="importFile">
-        <button :class="h.counts?'secondary':'primary'" :disabled="importing" @click="input.click()">
-          <FileUp :size="16"/>{{importing ? '확인 중' : h.fromFile ? 'CSV 교체' : '집계 CSV 열기'}}
-        </button>
-        <button class="secondary" :disabled="!h.points.length" @click="download()"><Download :size="15"/>격자 양식</button>
-      </div>
-      <p v-if="warning" role="alert" class="warning">{{warning}}</p>
-      <button v-if="h.fromFile" class="quiet" @click="warning='';h.clearCSV()"><X :size="14"/>불러온 집계 지우기</button>
-      <details>
-        <summary>CSV 작성법 · 파일은 이 브라우저에서만 사용</summary>
-        <code>{{HEADER}}</code>
-        <p>선택 범위의 격자 양식을 받아 날짜(YYYY-MM-DD), 시각(0~23), 인구(0 이상 정수)를 입력하세요. 코드만 있는 행은 건너뜁니다. 날짜와 시각이 있는 행에서 인구를 비우면 미관측으로 처리합니다.</p>
-        <p>같은 격자와 시간은 한 번만 입력하세요. UTF-8 CSV, 최대 16MB. 집계 출처와 단위는 직접 확인해 주세요.</p>
-      </details>
-
-      <section v-if="!h.date" class="links">
+      <section v-if="!h.date || h.areaOnly" class="links">
         <div class="metric-top"><h2>{{h.scope}} 도로 연결</h2>
           <button v-if="h.current" class="quiet" @click="emit('pick','')"><X :size="14"/>선택 해제</button>
         </div>
@@ -179,13 +190,13 @@ function download(report=false) {
 .hourly h2{margin:0}
 .hourly .metric-top b{color:var(--ink);font-size:14px}
 .hourly .row-fields{margin:8px 0}
-.hourly p,.hourly details{font-size:13px;line-height:1.7;color:var(--muted);margin-top:6px}
-.hourly .warning{color:#a53b1d}
+.hourly p{font-size:13px;line-height:1.7;color:var(--muted);margin-top:6px}
 .no-hours{border-left:3px solid var(--blue);padding:2px 0 2px 13px;margin:21px 0 14px}
 .no-hours p{margin-top:4px}
-.file-actions{display:grid;grid-template-columns:1.2fr 1fr;gap:8px;margin:14px 0 9px}
-.hourly summary{font-size:12px;cursor:pointer;padding:3px 0;color:#475e7b}
-.hourly code{display:block;margin-top:6px;font-size:12px;overflow-wrap:anywhere;color:var(--ink)}
+.sync{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:13px 0 6px;color:var(--muted);font-size:12px}
+.sync button{font-size:13px;min-height:34px;color:var(--blue)}
+.sync button:disabled{color:var(--muted)}
+.no-hours a{display:inline-block;font-size:12px;margin-top:7px}
 .links,.model{margin-top:20px;padding-top:19px;border-top:1px solid var(--line)}
 .figures{display:flex;margin:12px 0 8px;padding:12px 0;background:#f1f6fa;color:#435772;border-radius:10px;font-size:12px}
 .figures div{flex:1;padding:0 16px}
