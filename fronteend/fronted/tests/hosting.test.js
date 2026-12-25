@@ -35,3 +35,10 @@ test('직접 배포는 dist만 공개하고, WMTS·출처 검사는 실제 기�
     assert.throws(()=>siteOrigin({ATLAS_HOSTING_ORIGIN:bad}))
   }
 })
+
+test('배포 직후에는 HTML을 다시 검증하고 파일명에 해시가 붙은 에셋만 장기 캐시한다',()=>{
+  const policy=path=>hosting.headers.find(rule=>rule.source===path)?.headers.find(h=>h.key==='Cache-Control')?.value
+  for (const path of ['/','/index.html']) assert.match(policy(path),/^no-cache, max-age=0, must-revalidate$/)
+  assert.match(policy('/data/**'),/max-age=0, must-revalidate/)
+  assert.match(policy('/assets/**'),/immutable/)
+})
