@@ -324,7 +324,7 @@ onUnmounted(() => {
           <span v-else-if="a.area" class="floating"><Route :size="17"/>{{a.area.name}} <b>연구용 모의 인구</b></span>
           <button v-if="a.location" class="floating" @click="a.location = null"><Crosshair :size="15"/>내 위치 해제 <X :size="14"/></button>
         </div>
-        <div v-if="detail" class="detail floating">
+        <div v-if="detail" class="detail floating" :class="{'building-info':building}">
           <button class="close-btn" @click="dismiss" aria-label="상세 닫기"><X/></button>
           <template v-if="a.selected">
             <div class="eyebrow">{{a.selected.virtual ? '시뮬레이션 후보지' : '민방위 대피시설'}}</div>
@@ -346,16 +346,14 @@ onUnmounted(() => {
             <small v-if="!a.selected.virtual">등록 정원은 실시간 잔여 인원이 아닙니다.</small>
           </template>
           <template v-else-if="building">
-            <div class="eyebrow"><Building2 :size="16"/>브이월드 · 도로명주소 건물</div>
-            <h2>{{building.name || '건물 정보'}}</h2>
-            <template v-if="building.floors">
-              <div class="attributes"><span>지상 {{building.floors}}층</span><span>추정 높이 {{building.floors * METERS_PER_FLOOR}}m</span></div>
-              <small>지상 층수에 층당 {{METERS_PER_FLOOR}}m를 적용했습니다. 실제 높이와 다를 수 있습니다.</small>
-            </template>
-            <p v-else>지상 층수 정보가 없어 외곽선만 표시합니다.</p>
-            <div class="action-row">
-              <button class="secondary" @click="nearby"><Box :size="15"/>선택 건물 3D로 보기</button>
+            <h2><Building2 :size="17"/>{{building.name || '브이월드 건물'}}</h2>
+            <div v-if="building.floors" class="attributes">
+              지상 {{building.floors}}층 · 추정 높이 {{building.floors * METERS_PER_FLOOR}}m (층당 {{METERS_PER_FLOOR}}m)
             </div>
+            <div v-else class="attributes">층수 미상 · 건물 외곽선만 표시</div>
+            <button class="center-building" @click="nearby">
+              <Crosshair :size="15"/>{{hasGlobe ? '건물 중심으로 이동' : '선택 건물 3D로 보기'}}
+            </button>
           </template>
           <template v-else-if="cell">
             <div class="eyebrow">500m 격자 · 모의 인구</div>

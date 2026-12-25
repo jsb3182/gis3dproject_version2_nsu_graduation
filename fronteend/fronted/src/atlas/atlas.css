@@ -286,11 +286,17 @@ dialog a{font-weight:600;font-size:13px}
   .hybrid .toolbox>button:nth-child(2),.hybrid .toolbox>button:last-child{display:none}
   .legend.raised~.height-hint{bottom:97px}
 }
+.detail.building-info{padding:14px 16px 7px}
+.building-info h2{display:flex;align-items:center;gap:7px;font-size:16px;margin:0 32px 3px 0}
+.building-info h2 svg{flex:none;color:#ac4c00}
+.center-building{min-height:37px;margin-top:3px;color:var(--blue);font-size:13px;font-weight:650}
+.center-building:hover{text-decoration:underline}
 @container map-area (max-width:635px){
   .comparing .legend{bottom:calc(50% + 9px);left:10px;padding:7px 10px}
   .comparing .legend~.height-hint{bottom:22px}
   .comparing .legend.raised~.height-hint{bottom:102px}
-  .comparing .detail{max-height:43%;bottom:calc(50% + 5px);top:auto}
+  .comparing .detail{bottom:50%;top:auto;transform:translateY(50%);max-height:36%;max-width:min(345px,calc(100% - 78px))}
+  .comparing .detail~.legend{display:none}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 
