@@ -1,3 +1,5 @@
+import {rollup} from './subcells.mjs'
+
 // 공급처와 키는 함수의 환경 설정에서만 읽는다. 요청자가 대상 주소·쿼리·인증을 고를 수 없다.
 const MAX_ROWS=70000, MAX_BYTES=10*1024*1024
 const TTL=10*60*1000
@@ -8,7 +10,7 @@ function requireValid(ok) {
 }
 
 export function readConfig(value) {
-  const {url,source,unit,fields={}}=JSON.parse(value)
+  const {url,source,unit,fields={},sourceSize=500,exclusive=false,layout='hourly'}=JSON.parse(value)
   const endpoint=new URL(url)
   const odcloud=endpoint.hostname==='api.odcloud.kr'
   const allowed=odcloud || /^[a-z0-9.-]+\.(?:go|or|ac|re)\.kr$/.test(endpoint.hostname)
@@ -16,10 +18,12 @@ export function readConfig(value) {
     !endpoint.username && !endpoint.password && !endpoint.search && !endpoint.pathname.includes('..'))
   requireValid(typeof source==='string' && source.trim().length>0 && source.length<=100 &&
     !/[\r\n<>]/.test(source) && ['grid','area'].includes(unit))
+  requireValid(sourceSize===500 || (unit==='grid' && sourceSize===100 && exclusive===true))
+  requireValid(layout==='hourly' || (sourceSize===100 && layout==='daily'))
   const columns=['code','date','hour','population'].map((field,i)=>
     fields[field] ?? (i ? field : unit==='grid' ? 'GRID_CD' : 'AREA_CD'))
   requireValid(new Set(columns).size===4 && columns.every(v=>typeof v==='string' && v && v.length<=64))
-  return {endpoint,odcloud,source:source.trim(),unit,columns}
+  return {endpoint,odcloud,source:source.trim(),unit,columns,sourceSize:unit==='grid'?sourceSize:null,exclusive,layout}
 }
 
 function knownCodes(grid,unit) {
@@ -29,11 +33,16 @@ function knownCodes(grid,unit) {
 }
 
 // 구 단위 합계나 주민등록 인구 등 다른 지표를 보정·분배하지 않는다.
-export function aggregate(rows,config,grid,now) {
-  const {unit,columns}=config, codes=knownCodes(grid,unit)
-  const hours={}, seen=new Set()
+export function aggregate(rows,config,grid,now,quality={}) {
   const latest=new Date(now+9*3600000).toISOString().slice(0,13)
   requireValid(Array.isArray(rows) && rows.length<=MAX_ROWS)
+  if (config.sourceSize===100) {
+    const result=rollup(rows,config,grid.subcells,latest,validDay)
+    quality.incomplete=result.incomplete
+    return result.hours
+  }
+  const {unit,columns}=config, codes=knownCodes(grid,unit)
+  const hours={}, seen=new Set()
   for (const row of rows) {
     requireValid(row && typeof row==='object' && columns.every(field=>Object.hasOwn(row,field)))
     let [code,date,hour,value]=columns.map(field=>row[field])
@@ -81,7 +90,7 @@ async function download(config,key,get) {
       endpoint.searchParams.set('perPage','5000')
     }
     const body=await json(await get(endpoint.toString(),{signal,redirect:'error',headers}),budget)
-    requireValid(Array.isArray(body.data))
+    requireValid(Array.isArray(body.data) && rows.length+body.data.length<=MAX_ROWS)
     rows.push(...body.data)
     const count=body.matchCount ?? body.totalCount
     if (!odcloud) {
@@ -106,9 +115,10 @@ export function createFeed(grid,settings,key,get=fetch,clock=Date.now) {
     try {
       const config=readConfig(settings)
       const rows=await download(config,key,get)
-      const hours=aggregate(rows,config,grid,clock())
+      const quality={incomplete:0}
+      const hours=aggregate(rows,config,grid,clock(),quality)
       return {state:Object.keys(hours).length ? 'available':'empty',unit:config.unit,
-        source:config.source,hours,checkedAt:new Date(clock()).toISOString()}
+        source:config.source,sourceSize:config.sourceSize,incomplete:quality.incomplete,hours,checkedAt:new Date(clock()).toISOString()}
     } catch {
       return {...empty,state:'unavailable',checkedAt:new Date(clock()).toISOString()}
     }
