@@ -2,7 +2,7 @@
 project_id = "shelter-atlas"
 
 [auth]
-site_url = "https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/"
+site_url = "https://shelter-atlas-jsb3182.web.app/"
 minimum_password_length = 10
 
 # 가입 전 표시 이름과 이메일 형식을 검사한다. 주소 소유 여부는 확인하지 않는다.

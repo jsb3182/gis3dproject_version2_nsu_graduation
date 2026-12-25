@@ -50,7 +50,7 @@ function projectFeature(feature, bounds) {
   return {id, floors, name, polygons}
 }
 
-export async function serveBuildings(request, key, allowed, get = fetch) {
+export async function serveBuildings(request, key, allowed, get = fetch, registeredDomain = allowed) {
   const origin = request.headers.get('origin')
   if (!allowed || origin !== allowed) return new Response(null, {status:403})
   const headers = {
@@ -65,14 +65,16 @@ export async function serveBuildings(request, key, allowed, get = fetch) {
   if (!bounds || (url.search && url.search !== '?forceFunctionRegion=ap-northeast-2')) return empty(400)
   if (!key || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key)) return empty(503)
 
+  // 브이월드 서버 호출의 domain은 발급 시 등록한 서비스 URL이다. 브라우저의 Origin은 CORS에만 쓴다.
+  if (!registeredDomain) return empty(503)
   const query = new URLSearchParams({
-    service:'data', version:'2.0', request:'GetFeature', data:'LT_C_SPBD', key, domain:allowed,
+    service:'data', version:'2.0', request:'GetFeature', data:'LT_C_SPBD', key, domain:registeredDomain,
     format:'json', errorFormat:'json', size:'1000', page:'1', geometry:'true', attribute:'true',
     crs:'EPSG:4326', geomFilter:`BOX(${bounds.join(',')})`
   })
   try {
     const result = await get('https://api.vworld.kr/req/data?' + query, {
-      headers:{Referer:allowed + '/'}, redirect:'error', signal:AbortSignal.timeout(10000)
+      redirect:'error', signal:AbortSignal.timeout(10000)
     })
     if (result.status !== 200 || Number(result.headers.get('content-length')) > 8000000) return empty(502)
     const raw = await result.text()

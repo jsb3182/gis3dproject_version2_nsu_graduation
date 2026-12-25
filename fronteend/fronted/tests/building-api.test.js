@@ -59,3 +59,14 @@ test('검색 결과 없음과 공급 장애를 구분하고 원문, 키, 잘못�
     assert.equal(res.headers.get('cache-control'),'no-store')
   }
 })
+
+test('건물 서버 요청의 등록 도메인과 두 번째 호스팅의 응답 출처를 분리한다',async()=>{
+  const host = 'https://shelter.test'
+  const response = await serveBuildings(request(path,'GET',host),key,host,async (url,opts)=>{
+    assert.equal(new URL(url).searchParams.get('domain'),origin)
+    assert.equal(new Headers(opts.headers).has('referer'),false)
+    return reply([feature],1)
+  },origin)
+  assert.equal(response.status,200)
+  assert.equal(response.headers.get('access-control-allow-origin'),host)
+})

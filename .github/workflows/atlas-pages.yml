@@ -4,6 +4,7 @@ on:
     branches: [codex/atlas-release]
     paths:
       - 'fronteend/fronted/**'
+      - 'supabase/functions/_shared/**'
       - 'supabase/functions/atlas-vworld/**'
       - 'supabase/functions/atlas-buildings/**'
       - 'supabase/functions/atlas-vworld3d/**'
@@ -34,6 +35,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             fronteend/fronted
+            supabase/functions/_shared
             supabase/functions/atlas-vworld
             supabase/functions/atlas-buildings
             supabase/functions/atlas-vworld3d
