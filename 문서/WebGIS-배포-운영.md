@@ -6,11 +6,11 @@
 
 ## 시간대별 격자 분석
 
-[로컬 실행과 Supabase API 갱신](WebGIS-시간대별-유동인구.md)을 따른다. 아래 Firebase 절차는 기존 웹 공개판을 별도로 갱신할 때만 사용한다.
+[공개 유동인구 화면](https://shelter-atlas-jsb3182.web.app/#hourly)에서 천안시 179개 구역의 격자와 도로를 조회한다. 관측 자료가 없으면 격자 수와 도로 미리보기만 표시한다. [공급처 설정 및 API 갱신 절차](WebGIS-시간대별-유동인구.md)를 참고한다.
 
 ## 고정 주소에 직접 배포하기
 
-[기본 웹 주소](https://shelter-atlas-jsb3182.web.app/)는 [Firebase Hosting](https://firebase.google.com/docs/hosting/quickstart)의 전용 사이트다. GitHub Pages 자동 배포를 중단했다. 저장소에 푸시해도 웹 사이트는 바뀌지 않는다. 웹 파일은 `shelter-atlas-jsb3182`에, 회원·게시판·브이월드 API는 Supabase의 `shelter-atlas`에 있다. 무료 플랜은 [전송량과 저장 용량 한도](https://firebase.google.com/docs/hosting/usage-quotas-pricing)가 있다.
+[기본 웹 주소](https://shelter-atlas-jsb3182.web.app/)는 [Firebase Hosting](https://firebase.google.com/docs/hosting/quickstart)의 전용 사이트다. GitHub Pages 자동 배포를 중단했다. 저장소에 푸시해도 웹 사이트는 바뀌지 않는다. 웹 파일은 `shelter-atlas-jsb3182`에, 지도 자료와 회원·게시판·브이월드 API는 Supabase의 `shelter-atlas`에 있다. 무료 플랜은 [전송량과 저장 용량 한도](https://firebase.google.com/docs/hosting/usage-quotas-pricing)가 있다.
 
 저장소 루트에서 PowerShell 7과 Node.js 24를 사용한다. 새 환경에서는 [천안시 주제도](#천안시-주제도)의 Python 의존성도 준비한다. 최초 설치나 의존성 변경 시 `npm.cmd ci --prefix fronteend/fronted --ignore-scripts --no-fund`를 실행한다. 각 CLI가 로그아웃된 경우에만 본인 터미널에서 로그인한다. 코드를 채팅이나 파일에 기록하지 않는다.
 
@@ -19,7 +19,7 @@ npx.cmd --yes supabase@3.8.0 login
 npx.cmd --yes --ignore-scripts firebase-tools@16.0.1 login
 ```
 
-[배포 스크립트](../fronteend/fronted/scripts/Deploy-AtlasHosting.ps1)는 대상 프로젝트와 공개 키를 확인하고 테스트·가입 설정·비회원 게시판 조회·지도 API·빌드 검사를 실행한다. 키를 환경 파일에 저장하지 않는다. 첫 명령은 서비스 연결을 검사하고 로컬에 빌드 결과를 만든다. 둘째 명령은 검사 후 `dist`만 직접 게시한다. Gitleaks가 있으면 `-Gitleaks`에 실행 파일의 절대 경로를 추가한다.
+[배포 스크립트](../fronteend/fronted/scripts/Deploy-AtlasHosting.ps1)는 대상 프로젝트와 공개 키를 확인하고 테스트·가입 설정·비회원 게시판 조회·지도 API·빌드 검사를 실행한다. 키를 환경 파일에 저장하지 않는다. 첫 명령은 서비스 연결을 검사하고 로컬에 빌드 결과를 만든다. 둘째 명령은 공개 자료를 Supabase에 올려 원본과 대조한 후 웹 화면을 Firebase Hosting에 게시하고 비회원 조회를 검사한다. Gitleaks가 있으면 `-Gitleaks`에 실행 파일의 절대 경로를 추가한다.
 
 ```powershell
 pwsh -NoProfile -File ./fronteend/fronted/scripts/Deploy-AtlasHosting.ps1
@@ -29,6 +29,20 @@ pwsh -NoProfile -File ./fronteend/fronted/scripts/Deploy-AtlasHosting.ps1 -Publi
 - Supabase Auth의 Site URL은 `https://shelter-atlas-jsb3182.web.app/`이다. 웹 주소가 바뀌면 [설정 파일](../supabase/config.toml)과 지도 함수의 허용 출처를 함께 확인한다. 브라우저 세션은 탭과 주소별로 나뉘며 기존 회원은 새 주소에서 다시 로그인할 수 있다.
 - 함수 설정 `ATLAS_HOSTING_ORIGIN`은 `https://shelter-atlas-jsb3182.web.app`이다. 끝에 슬래시를 붙이지 않는다. `ATLAS_SITE_ORIGIN`은 기존 주소이자 브이월드 건물 데이터 API 인증키 발급 시 등록한 도메인이다. 건물 조회는 [브이월드의 서버 호출 규격](https://www.vworld.kr/dev/v4dv_2ddataguide2_s002.do?svcId=spbd&apiVer=2)에 따라 등록 도메인을 전달한다. 브라우저의 실제 출처는 별도로 검증한다.
 - [배포 이력](https://console.firebase.google.com/project/shelter-atlas-jsb3182/hosting)에서 이전 정상 버전을 선택해 웹 파일만 복구할 수 있다. Supabase의 함수·DB에는 영향을 주지 않는다.
+
+## 공개 자료와 웹 화면의 버전 관리
+
+- [호스팅 설정](../fronteend/fronted/firebase.json)의 /data/ 리디렉션 대상이 공개 자료의 버전을 결정한다. 현재 공개 경로는 Supabase Storage의 atlas-map/v1/이다. Firebase 배포에서는 dist/data 전체를 제외한다. 기존 자료 링크는 HTTP 302로 새 주소에 연결한다.
+- 배포 시 VITE_ATLAS_DATA_URL은 이 리디렉션에서 결정한다. 2D와 3D 모두 같은 대피소·시뮬레이션·도로·천안 경계 JSON 4개와 PNG 타일 111개를 읽는다. [WMTS 문서](https://ftmeorpmpdjklymzvnha.supabase.co/storage/v1/object/public/atlas-map/v1/WMTSCapabilities.xml)는 기본 주소에서 text/plain으로 전송될 수 있다. XML을 포함해 파일 116개의 응답 내용을 빌드와 대조한다.
+- 최초 게시 시 지도 전용 공개 버킷을 생성한다. 누구나 읽을 수 있으므로 공개용 JSON, XML과 PNG만 허용한다. 서비스 키는 로컬 배포 과정에서만 사용하고 브라우저에 전달하지 않는다. 공급기관 원본 파일이나 개인정보는 이 경로에 넣지 않는다.
+- 자료를 바꾸려면 호스팅 설정의 버전 폴더를 v2처럼 새 번호로 바꾼 뒤 재배포한다. 같은 경로의 기존 자료를 덮어쓰지 않는다. 하나라도 내용이 다르면 웹 게시를 중단한다. 이전 화면 복구에 필요한 과거 버전은 유지한다.
+- [외부 접속 확인](../.github/workflows/atlas-public-check.yml)은 검증 코드 변경 시 GitHub Linux 실행기에서 공개 주소만 검사한다. Pages 게시, 파일 업로드, 서비스 키 사용은 없다. 의존성이 설치된 PC에서도 아래 명령으로 다시 검사할 수 있다.
+
+```powershell
+node ./fronteend/fronted/scripts/check-release.mjs
+```
+
+공개 브라우저에서 2D와 3D를 전환하고 건물을 선택한다. [분할 모의실험](https://shelter-atlas-jsb3182.web.app/?view=split#sim)에서 **도로 경로 확대 재생**을 눌러 양쪽 도로 위의 이동 점과 누적 도착 인원을 확인한다.
 
 ## 무엇을 확인할 수 있나
 
@@ -74,10 +88,10 @@ pwsh -NoProfile -File ./fronteend/fronted/scripts/Deploy-AtlasHosting.ps1 -Publi
 
 저장소 루트에서 다음 명령을 실행한다. 이미 생성한 파일은 다음 배포에서 재사용한다. 경계, 시설 또는 격자가 바뀌면 다시 생성한다. 생성물과 임시 파일은 Git에서 제외한다.
 
-~~~powershell
+```powershell
 python -m pip install -r python/requirements.txt
 python python/webgis/cheonan.py
-~~~
+```
 
 ## 2D와 3D 동시 탐색
 
@@ -106,7 +120,7 @@ npm run preview
 
 - 개발 서버는 npm run dev로 연다. 배포와 같은 루트 경로를 사용한다.
 - [지도 워크플로](../.github/workflows/atlas-pages.yml)는 자동 배포를 중단하고 수동 검사만 남겼다. 저장소에서 현재 비활성화되어 있다. 공개판은 위의 Firebase 직접 배포 절차를 사용한다.
-- GeoServer에서 미리 만든 WMTS 타일 111개와 공개 JSON을 같은 사이트에서 제공한다. [공간 데이터 생성 절차](../python/README.md)에 따라 레이어를 갱신한다. 배경지도와 WMS를 요청하면 해당 지도 제공자에게 표시 범위가 전달된다. [타일 이용 정책](https://operations.osmfoundation.org/policies/tiles/)과 [Firebase Hosting 사용량](https://firebase.google.com/docs/hosting/usage-quotas-pricing)를 점검한다. 무료 호스팅은 무중단 운영을 보장하지 않는다.
+- GeoServer에서 미리 만든 WMTS 타일 111개와 공개 JSON은 Supabase Storage에서 제공한다. [공간 데이터 생성 절차](../python/README.md)에 따라 레이어를 갱신한다. 배경지도와 WMS를 요청하면 해당 지도 제공자에게 표시 범위가 전달된다. [타일 이용 정책](https://operations.osmfoundation.org/policies/tiles/)과 [Firebase Hosting 사용량](https://firebase.google.com/docs/hosting/usage-quotas-pricing)를 점검한다. 무료 호스팅은 무중단 운영을 보장하지 않는다.
 - 브라우저로 공개 주소의 `#analysis`와 `#sim`에 직접 들어가 새로고침, 레이어 전환, 후보 추가, 폐쇄 및 재생을 확인한다. 예를 들어 서북구에서 초기 조건으로 연합아파트 지하주차장 1층을 닫으면 배정이 29,900명에서 28,980명으로 줄고 후보 3곳을 더하면 30,820명이 된다. 이는 현재 데이터의 회귀 테스트 사례다.
 
 ## 서버 구성과 보안

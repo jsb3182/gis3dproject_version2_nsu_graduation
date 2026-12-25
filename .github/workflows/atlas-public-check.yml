@@ -1,0 +1,35 @@
+name: 대피지도 외부 접속 검증
+# 배포 기능과 분리한다. 점검 코드 변경 시 이미 공개된 주소를 익명으로 조회한다.
+on:
+  push:
+    branches: [codex/atlas-release]
+    paths:
+      - '.github/workflows/atlas-public-check.yml'
+      - 'fronteend/fronted/scripts/check-release.mjs'
+      - 'fronteend/fronted/scripts/probe-map.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-map:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: fronteend/fronted
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            fronteend/fronted/scripts
+            fronteend/fronted/src/atlas
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: 공개 화면과 Supabase 자료로 2D·3D 지도 응답과 세 권역의 도로 대피 계산 확인
+        run: node scripts/check-release.mjs

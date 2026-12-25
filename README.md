@@ -4,11 +4,11 @@
 
 ## 천안시 시간대별 유동인구
 
-[로컬 지도](http://127.0.0.1:5397/#hourly)에서 148개 법정리와 31개 법정동을 선택하고 최신 시간대별 집계를 API로 자동 조회한다. [Supabase 조회 API](https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly/status)는 격자 2,552개와 표준노드링크 경로 1,488개를 제공한다. 외부 유동인구 공급처는 연결 대기 중이다. 관측 자료를 확보하기 전까지는 격자 수를 표시한다. 새 화면은 로컬에서만 실행한다. [실행·제공기관 요청 양식·API 갱신 방법](문서/WebGIS-시간대별-유동인구.md)을 참고한다.
+[유동인구 지도](https://shelter-atlas-jsb3182.web.app/#hourly)에서 148개 법정리와 31개 법정동을 선택하고 최신 시간대별 집계를 API로 자동 조회한다. [Supabase 조회 API](https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly/status)는 격자 2,552개와 표준노드링크 경로 1,488개를 제공한다. 외부 유동인구 공급처는 연결 대기 중이다. 관측 자료를 확보하기 전까지는 격자 수를 표시한다. 관측 인원 없이 3D 도로를 미리 볼 수 있다. [실행·제공기관 요청 양식·API 갱신 방법](문서/WebGIS-시간대별-유동인구.md)을 참고한다.
 
-## 기존 대피지도 공개판
+## 대피지도 공개판
 
-[기본 웹 주소](https://shelter-atlas-jsb3182.web.app/)는 이전에 Firebase Hosting에 게시한 버전이다. 이번 시간대별 분석 작업에서는 웹 호스팅을 갱신하지 않았다. 회원·게시판과 지도 API는 Supabase의 `shelter-atlas`에 연결한다. [직접 배포 절차](문서/WebGIS-배포-운영.md#고정-주소에-직접-배포하기)를 참고한다.
+[기본 웹 주소](https://shelter-atlas-jsb3182.web.app/)에서 2D·3D 지도와 도로 대피 모의실험을 이용할 수 있다. Firebase Hosting은 화면을 제공하고 지도 데이터, 회원·게시판과 지도 API는 Supabase의 `shelter-atlas`에 연결한다. [직접 배포 절차](문서/WebGIS-배포-운영.md#고정-주소에-직접-배포하기)를 참고한다.
 
 [전국 대피소 검색](https://shelter-atlas-jsb3182.web.app/) · [지역 분석](https://shelter-atlas-jsb3182.web.app/#analysis) · [천안시 주제도](https://shelter-atlas-jsb3182.web.app/#themes) · [2D 주제도와 3D 건물](https://shelter-atlas-jsb3182.web.app/?view=split#themes) · [대피 시뮬레이션](https://shelter-atlas-jsb3182.web.app/#sim)
 
@@ -17,14 +17,14 @@
 전국 등록 시설 17,290곳을 검색하고 천안시 동남구·서북구와 아산시 시설 인근에서 모의 배정 결과를 비교한다. 실제 개방 여부와 잔여 정원은 제공하지 않는다. 재난 시에는 관계기관의 최신 안내를 확인한다.
 
 - **주제도**에서 천안시 2개 구, 43개 읍면동, 148개 법정리와 31개 법정동의 통계와 미배정 히트맵을 확인한다. 구역을 누르고 **주변 건물 3D**를 선택하면 해당 위치로 이동한다. 3D 건물을 누르면 모형 높이와 등록 층수, 반경 500m 시설, 격자 모의 배정 결과를 볼 수 있다.
-- GitHub에는 소스와 검증 절차를 관리한다. Pages 자동 배포는 중지했다. 천안 경계 생성물은 [생성 절차](문서/WebGIS-배포-운영.md#천안시-주제도)를 따라 로컬에서 만들고 Firebase Hosting에만 게시한다.
+- GitHub에는 소스와 검증 절차를 관리한다. Pages 자동 배포는 중지했다. 천안 경계 생성물은 [생성 절차](문서/WebGIS-배포-운영.md#천안시-주제도)를 따라 로컬에서 만들고 대피소 목록, 모의실험 격자, 도로 경로, WMTS 타일과 함께 Supabase Storage에 게시한다.
 - [3D 지형과 건물](https://shelter-atlas-jsb3182.web.app/?view=3d#map)은 브이월드 3D 지도 API의 수치표고와 입체모형을 사용한다. 레이어에서 층수 기반 추정 모형으로 전환할 수 있다.
 - [2D·3D 도로 대피 모의실험](https://shelter-atlas-jsb3182.web.app/?view=split#sim)에서 500m 격자와 12주 시군구 유입·유출 지수에 따른 모의 인구를 배정한다. 청록색 실선은 표준노드링크 도로, 주황색 점선은 추정 연결 구간이다. 차량용 도로 자료여서 보행 안전과 실제 통행 가능 여부는 별도 확인이 필요하다.
 - [공개판 실행·검증·복구](문서/WebGIS-배포-운영.md) · [전처리와 GeoServer 레이어 갱신](python/README.md) · [초기 개편 계획](문서/WebGIS-개편-배포-계획안.md)
 - 작업 브랜치는 `codex/atlas-release`이며, `fronteend/fronted`에서 Node.js 24로 `npm ci --ignore-scripts`와 `npm run dev`를 차례로 실행하면 된다. 키와 DB 없이 새 지도가 열린다.
 - [가입과 게시판 점검](문서/WebGIS-회원-배포.md#공개판-점검) · [독립 GeoServer 배포와 복구](문서/WebGIS-상시-GeoServer.md)
 - [회원·게시판 실행 및 Supabase 연결](문서/WebGIS-회원-배포.md) 가이드에 따라 Windows에서 `backend/gisgraduation_version2_backend/Start-Atlas.ps1`을 실행하면 [로컬 회원가입](http://127.0.0.1:8092/#signup)과 [게시판](http://127.0.0.1:8092/#board)을 사용할 수 있다. 공개판은 별도 Supabase 프로젝트 `shelter-atlas`를 쓴다. 비회원도 게시판을 조회할 수 있다. 가입 직후 로그인되며 사용자는 본인이 작성한 글을 수정·삭제할 수 있다.
-- GeoServer로 미리 만든 거리 계산 근거 레이어를 [WMTS로 공개한다](https://shelter-atlas-jsb3182.web.app/data/WMTSCapabilities.xml). 아래 졸업작품 원본 기록과 현재 운영 환경에는 차이가 있다. 실시간 알림은 제공하지 않는다.
+- GeoServer로 미리 만든 거리 계산 근거 레이어를 [WMTS로 공개한다](https://ftmeorpmpdjklymzvnha.supabase.co/storage/v1/object/public/atlas-map/v1/WMTSCapabilities.xml). 아래 졸업작품 원본 기록과 현재 운영 환경에는 차이가 있다. 실시간 알림은 제공하지 않는다.
 
 ---
 

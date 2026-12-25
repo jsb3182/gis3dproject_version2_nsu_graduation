@@ -1,8 +1,10 @@
 # 천안시 시간대별 유동인구와 도로 대피 분석
 
-[로컬 유동인구 화면](http://127.0.0.1:5397/#hourly) · [공개 자료 상태](https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly/status)
+[공개 유동인구 화면](https://shelter-atlas-jsb3182.web.app/#hourly) · [로컬 유동인구 화면](http://127.0.0.1:5397/#hourly) · [공개 자료 상태](https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly/status)
 
 ## 화면 열기
+
+[공개 지도](https://shelter-atlas-jsb3182.web.app/#hourly)에서 로그인 없이 격자 수와 도로 미리보기를 사용할 수 있다. 관측 집계가 없을 때는 **시뮬레이션** 메뉴에서 연구용 모의 인구로 경로를 재생할 수 있다. 아래는 개발용 로컬 실행 절차다.
 
 이 PC에서 만든 ZIP은 압축 해제 후 해당 폴더에서 아래 명령으로 실행한다. 인터넷 연결과 Python 3가 필요하다. [유동인구 화면](http://127.0.0.1:5397/#hourly)을 열고 종료할 때는 터미널에서 Ctrl+C를 누른다.
 
@@ -30,7 +32,7 @@ npm.cmd --prefix fronteend/fronted run build
 ./fronteend/fronted/scripts/Package-Atlas.ps1
 ```
 
-유동인구 메뉴는 `http`로 접속하는 `127.0.0.1`과 `localhost`의 5397, 4173, 5173 포트에서만 열린다. 격자 조회에 계정이나 별도 키는 필요 없다. 기존 회원 메뉴도 사용할 경우 빌드 시 `VITE_ATLAS_SUPABASE_URL`과 해당 프로젝트의 브라우저용 `VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY`를 함께 설정한다. 관리자 키, 브이월드 발급키와 CLI 토큰은 빌드에 사용하지 않는다.
+유동인구 메뉴는 공개 주소 `https://shelter-atlas-jsb3182.web.app` 및 HTTP로 접속하는 `127.0.0.1`과 `localhost`의 5397, 4173, 5173 포트에서만 열린다. 격자 조회에 계정이나 별도 키는 필요 없다. 기존 회원 메뉴도 사용할 경우 빌드 시 `VITE_ATLAS_SUPABASE_URL`과 해당 프로젝트의 브라우저용 `VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY`를 함께 설정한다. 관리자 키, 브이월드 발급키와 CLI 토큰은 빌드에 사용하지 않는다.
 
 ## 현재 제공하는 데이터
 
@@ -97,7 +99,7 @@ Supabase의 `shelter-atlas` 프로젝트에서 Edge Function Secrets를 설정�
 
 ## 공개 API와 전처리
 
-Supabase `shelter-atlas`의 `atlas-hourly` 함수는 공개 집계만 읽는다. [상태](https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly/status)에서 `stamps`와 `source`를 확인한다. `/grid`는 법정구역과 코드, `/roads`는 좌표순 경로, `/hours/YYYY-MM-DD/HH`는 한국 시각의 집계를 반환한다. 없는 시각은 HTTP 404와 `no_observations`로 응답한다. CORS는 공개 자료의 접근 권한을 대신하지 않는다. 로컬 지도의 배경·지형·건물 경로는 기존 브이월드 요청 검증 코드를 재사용한다.
+Supabase `shelter-atlas`의 `atlas-hourly` 함수는 공개 집계만 읽는다. [상태](https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly/status)에서 `stamps`와 `source`를 확인한다. `/grid`는 법정구역과 코드, `/roads`는 좌표순 경로, `/hours/YYYY-MM-DD/HH`는 한국 시각의 집계를 반환한다. 없는 시각은 HTTP 404와 `no_observations`로 응답한다. CORS는 공개 자료의 접근 권한을 대신하지 않는다. 공개 지도는 `ATLAS_HOSTING_ORIGIN`에 지정한 출처에서 집계를 조회한다. 배경·지형·건물은 전용 브이월드 함수에서 가져온다. `atlas-hourly` 하위의 지도 요청 경로는 로컬 전용이다.
 
 공개 기준을 다시 생성할 때는 저장소 루트에서 다음을 실행한다. `--source`를 지정하면 기존 브이월드 경계 응답 폴더를 읽고 생략하면 경계 API에 요청한다. 원본 파일과 주소는 각 환경에 맞게 설정한다.
 

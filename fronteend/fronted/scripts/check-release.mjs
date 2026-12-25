@@ -1,7 +1,7 @@
 // 외부 공개 상태를 확인한다. 계정, CLI 세션, dist나 전처리 원본이 필요 없다.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {HOST} from '../src/atlas/endpoints.js'
+import {HOST, PROJECT} from '../src/atlas/endpoints.js'
 import {indexShelters} from '../src/atlas/locations.js'
 import {attachRoads} from '../src/atlas/roads.js'
 import {BASE, movementFrame, simulate} from '../src/atlas/simulation.js'
@@ -10,6 +10,7 @@ import {prepareHourly, validateSnapshot} from '../src/atlas/hourly.js'
 import {HOURLY_API} from '../src/atlas/useHourly.js'
 import {releaseUrl} from './map-storage.mjs'
 import {probe} from './probe.mjs'
+import {checkMap} from './probe-map.mjs'
 
 const url = releaseUrl(JSON.parse(readFileSync(new URL('../firebase.json',import.meta.url))).hosting)
 async function read(address, format) {
@@ -41,6 +42,8 @@ const image = Buffer.from(await (await read(url+tile,/image\/png/)).arrayBuffer(
 assert.equal(image.readUInt32BE(16),256)
 assert.equal(image.readUInt32BE(20),256)
 console.log('웹 지도, Cesium, 기존 주소 연결, WMTS 확인', HOST, script)
+
+await checkMap({ATLAS_HOSTING_ORIGIN:HOST,VITE_ATLAS_SUPABASE_URL:PROJECT,VITE_ATLAS_VWORLD:'true'})
 
 const data = async address => (await read(address,/application\/json/)).json()
 const [records,sim,links,boundaries] = await Promise.all(
