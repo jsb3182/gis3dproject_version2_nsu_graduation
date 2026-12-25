@@ -6,6 +6,7 @@ on:
       - 'fronteend/fronted/**'
       - 'supabase/functions/atlas-vworld/**'
       - 'supabase/functions/atlas-buildings/**'
+      - 'supabase/functions/atlas-vworld3d/**'
       - 'backend/gisgraduation_version2_backend/docker-compose.tiles.yml'
       - 'backend/atlas-geoserver/smoke.py'
       - 'python/webgis/**'
@@ -35,6 +36,7 @@ jobs:
             fronteend/fronted
             supabase/functions/atlas-vworld
             supabase/functions/atlas-buildings
+            supabase/functions/atlas-vworld3d
             python
             backend/atlas-geoserver
             backend/gisgraduation_version2_backend

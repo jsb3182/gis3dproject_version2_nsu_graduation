@@ -22,3 +22,8 @@ entrypoint = "./functions/atlas-vworld/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/atlas-buildings/index.ts"
+
+[functions.atlas-vworld3d]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/atlas-vworld3d/index.ts"
