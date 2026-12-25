@@ -50,9 +50,18 @@ try {
     $report = & $Gitleaks dir dist --no-banner --no-color --report-format json --report-path - 2>$null
     if ($LASTEXITCODE -gt 1) { throw '비밀값 검사 실행 실패' }
     $hits = @($report | ConvertFrom-Json | Where-Object { $_.RuleID })
-    if (($LASTEXITCODE -and !$hits.Count) -or ($hits | Where-Object {
-      $_.Secret -cne $public[0] -or $_.RuleID -cne 'generic-api-key' -or $_.Match -cnotmatch 'VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY'
-    })) { throw '배포 결과물에 공개 허용값 이외의 의심 문자열이 있습니다.' }
+    if ($LASTEXITCODE -and !$hits.Count) { throw '비밀값 검사 결과를 읽을 수 없습니다.' }
+    foreach ($hit in $hits) {
+      if ($hit.RuleID -ceq 'generic-api-key') {
+        if ($hit.Secret -ceq $public[0] -and $hit.Match -cmatch 'VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY') { continue }
+        # OpenLayers가 제공하는 작업자 코드의 캔버스 채우기 스타일 대입문만 원본과 대조한다.
+        if ($hit.File -cmatch '(?:^|[\\/])assets[\\/]textOverlay-[a-zA-Z0-9_-]+\.js$' -and
+            $hit.Secret -cmatch '^[a-z]=this\.fillKey_$' -and
+            $hit.Match -ceq ('this.textKey_,' + $hit.Secret + ';') -and
+            (Get-Content -Raw -LiteralPath 'node_modules/ol/worker/textOverlay.js').Contains($hit.Match)) { continue }
+      }
+      throw '배포 결과물에 공개 허용값 이외의 의심 문자열이 있습니다.'
+    }
     Write-Output '배포본 비밀값 검사 완료'
   }
 

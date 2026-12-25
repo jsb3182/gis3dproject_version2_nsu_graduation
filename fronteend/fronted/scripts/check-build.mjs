@@ -13,6 +13,10 @@ for (const path of ['cesium/index.js', 'cesium/Workers', 'cesium/Widgets/widgets
   'data/shelters.json', 'data/simulation.json', 'data/road-routes.json']) {
   assert.ok(existsSync(join('dist', path)), path)
 }
+if (process.env.ATLAS_REQUIRE_BOUNDARIES==='1') {
+  assert.ok(readFileSync('dist/data/cheonan.json').equals(readFileSync('public/data/cheonan.json')),
+    '검증된 천안시 주제도 자료가 배포본과 일치하지 않습니다.')
+}
 const net = JSON.parse(readFileSync('src/atlas/map/network.json', 'utf8'))
 const simulation = readFileSync('dist/data/simulation.json', 'utf8').replaceAll('\r\n', '\n')
 assert.equal(createHash('sha256').update(simulation).digest('hex'), net.source, '모의실험 자료와 GeoServer 타일의 버전이 다릅니다.')

@@ -56,7 +56,9 @@ jobs:
           assert tomllib.loads(text)['auth']['email']['enable_confirmations'] is False
           assert 'smtp' not in text
           text = text.replace('"shelter-atlas"', '"atlas-signup-test"')
-          text = text.replace('https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/', 'http://127.0.0.1:3000/')
+          site = tomllib.loads(text)['auth']['site_url']
+          text = text.replace(site, 'http://127.0.0.1:3000/')
+          assert tomllib.loads(text)['auth']['site_url'] == 'http://127.0.0.1:3000/'
           text += '\n[local_smtp]\nenabled = false\n'
           (root / 'config.toml').write_text(text)
           shutil.copytree('db/migrations',root/'migrations')
