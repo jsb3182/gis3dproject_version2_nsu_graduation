@@ -1,0 +1,72 @@
+// 외부 공개 상태를 확인한다. 계정, CLI 세션, dist나 전처리 원본이 필요 없다.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {HOST} from '../src/atlas/endpoints.js'
+import {indexShelters} from '../src/atlas/locations.js'
+import {attachRoads} from '../src/atlas/roads.js'
+import {BASE, movementFrame, simulate} from '../src/atlas/simulation.js'
+import {validateDistricts} from '../src/atlas/districts.js'
+import {prepareHourly, validateSnapshot} from '../src/atlas/hourly.js'
+import {HOURLY_API} from '../src/atlas/useHourly.js'
+import {releaseUrl} from './map-storage.mjs'
+import {probe} from './probe.mjs'
+
+const url = releaseUrl(JSON.parse(readFileSync(new URL('../firebase.json',import.meta.url))).hosting)
+async function read(address, format) {
+  const own = new URL(address).origin === HOST
+  const res = await probe(address,own ? {} : {headers:{Origin:HOST}})
+  assert.equal(res.status,200,address)
+  if (!own) assert.ok([HOST,'*'].includes(res.headers.get('access-control-allow-origin')),address+' CORS')
+  assert.match(res.headers.get('content-type') || '',format)
+  return res
+}
+
+const html = await (await read(HOST+'/',/text\/html/)).text()
+const script = html.match(/<script[^>]+src="(\/assets\/index-[\w-]+\.js)"/)?.[1]
+assert.ok(script,'지도 번들을 찾지 못했습니다.')
+const js = await (await read(HOST+script,/javascript/)).text()
+assert.ok(js.includes(url),'지도 번들의 공간 자료 버전 불일치')
+await (await read(HOST+'/cesium/index.js',/javascript/)).body.cancel()
+
+const tile = 'network/3/6/3.png'
+for (const file of ['shelters.json','WMTSCapabilities.xml',tile]) {
+  const old = await fetch(HOST+'/data/'+file,{redirect:'manual',signal:AbortSignal.timeout(15000)})
+  assert.equal(old.status,302,file)
+  assert.equal(old.headers.get('location'),url+file)
+  await old.body?.cancel()
+}
+const wmts = await (await read(url+'WMTSCapabilities.xml',/application\/xml|text\/plain/)).text()
+assert.ok(wmts.includes(url+'network/{TileMatrix}/{TileCol}/{TileRow}.png'))
+const image = Buffer.from(await (await read(url+tile,/image\/png/)).arrayBuffer())
+assert.equal(image.readUInt32BE(16),256)
+assert.equal(image.readUInt32BE(20),256)
+console.log('웹 지도, Cesium, 기존 주소 연결, WMTS 확인', HOST, script)
+
+const data = async address => (await read(address,/application\/json/)).json()
+const [records,sim,links,boundaries] = await Promise.all(
+  ['shelters','simulation','road-routes','cheonan'].map(name=>data(url+name+'.json')))
+const sites = indexShelters(records)
+const regions = attachRoads(sim.regions,links)
+validateDistricts(boundaries,regions,sites)
+console.log('전국 대피소',sites.length,'곳')
+for (const [code,region] of Object.entries(regions)) {
+  const local = sites.filter(s=>s.region===code)
+  const result = simulate(region,local,BASE)
+  assert.ok(result.tracks.length && result.assigned > 0,code)
+  assert.equal(result.arrivals.at(-1),result.assigned)
+  for (let minute=0;minute<=BASE.minutes;minute++) {
+    const moving = movementFrame(result,local,minute)
+    const travelling = moving.reduce((total,item)=>total+item.people,0)
+    assert.equal(travelling+result.arrivals[minute]+result.unassigned,result.total,code)
+    assert.ok(moving.every(p=>Number.isFinite(p.lon) && Number.isFinite(p.lat)))
+  }
+  console.log(region.name,'도로 모의실험',result.tracks.length,'개 경로, 배정',result.assigned,'명')
+}
+
+const [grid,roads,snapshot] = await Promise.all(
+  ['grid','roads','latest'].map(path=>data(HOURLY_API+'/'+path+'?forceFunctionRegion=ap-northeast-2')))
+const catalog = prepareHourly(grid,roads,sites)
+validateSnapshot(snapshot,catalog)
+assert.notEqual(snapshot.state,'unavailable')
+assert.equal(catalog.codes.size,snapshot.coverage.reduce((sum,r)=>sum+r.grids,0))
+console.log('유동인구',catalog.rows.length,'개 구역,',catalog.codes.size,'개 격자, 공급 상태',snapshot.state)

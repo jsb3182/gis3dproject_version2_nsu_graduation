@@ -48,6 +48,12 @@ if (backend === 'supabase') {
         }
         return response
       }
+      const hourly = await (await check('atlas-hourly/status')).json()
+      if (hourly.timezone !== 'Asia/Seoul' || hourly.coverage?.length !== 2 ||
+          !['available','empty','unconfigured'].includes(hourly.state)) {
+        throw Error('천안시 시간별 집계 API 응답 오류')
+      }
+      console.log('유동인구 API 조회 완료', hourly.state)
       const batch = await (await check('atlas-buildings/16/55913/25549')).json()
       const config = await (await check('atlas-vworld3d/bootstrap')).json()
       const dem = await (await check('atlas-vworld3d/dem/12/34946/6050')).arrayBuffer()

@@ -1,3 +1,4 @@
+import { dataRoot } from '../endpoints.js'
 import { TILE_URL, WORLD_RESOLUTION, clampZoom, splitPins, wheelStep, zoomAround } from './atlasData.js'
 import { terrainGrid } from './terrainGrid.js'
 import { nativeLayers } from './vworld3d.js'
@@ -31,7 +32,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     minimumLevel:coverage.minZoom, maximumLevel:coverage.maxZoom, enablePickFeatures:false
   }
   const networkProvider = new C.UrlTemplateImageryProvider({
-    url: import.meta.env.BASE_URL + 'data/network/{z}/{x}/{y}.png',
+    url: dataRoot + 'network/{z}/{x}/{y}.png',
     ...options
   })
   const network = viewer.imageryLayers.addImageryProvider(networkProvider)

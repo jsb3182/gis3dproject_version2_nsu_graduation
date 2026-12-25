@@ -1,4 +1,5 @@
 <script setup>
+import { dataRoot } from '../endpoints.js'
 import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import OlMap from 'ol/Map.js'
 import View from 'ol/View.js'
@@ -77,8 +78,8 @@ function updateImagery() {
 const wms = mapService(import.meta.env.VITE_ATLAS_GEOSERVER_ORIGIN)
 let live = !!wms
 const saved = new XYZ({
-  url: import.meta.env.BASE_URL + 'data/network/{z}/{x}/{y}.png',
-  minZoom: coverage.minZoom, maxZoom: coverage.maxZoom, wrapX: false
+  url: dataRoot + 'network/{z}/{x}/{y}.png',
+  minZoom: coverage.minZoom, maxZoom: coverage.maxZoom, crossOrigin: 'anonymous', wrapX: false
 })
 const remote = wms && new TileWMS({
   url:wms.url,params:{...wms.params,LAYERS:wms.layer},crossOrigin:'anonymous',

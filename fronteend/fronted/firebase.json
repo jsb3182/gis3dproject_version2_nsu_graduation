@@ -4,9 +4,17 @@
     "public": "dist",
     "ignore": [
       "firebase.json",
+      "data/**",
       "**/.*",
       "**/node_modules/**",
       "**/*.map"
+    ],
+    "redirects": [
+      {
+        "source": "/data/:file*",
+        "destination": "https://ftmeorpmpdjklymzvnha.supabase.co/storage/v1/object/public/atlas-map/v1/:file",
+        "type": 302
+      }
     ],
     "headers": [
       {

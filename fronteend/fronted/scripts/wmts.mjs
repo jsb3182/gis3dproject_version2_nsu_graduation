@@ -1,3 +1,4 @@
+import {dataBase} from '../src/atlas/endpoints.js'
 import {siteOrigin} from './site-origin.mjs'
 import assert from 'node:assert/strict'
 
@@ -6,7 +7,7 @@ export function describeTiles(extent, matrices, base, env) {
   const [west,south,east,north] = extent
   assert.ok(extent.length === 4 && extent.every(Number.isFinite) && west < east && south < north)
   assert.match(base, /^\/(?:[A-Za-z0-9_-]+\/)*$/)
-  const data = siteOrigin(env) + base + 'data/'
+  const data = env.VITE_ATLAS_DATA_URL ? dataBase(env) : siteOrigin(env) + base + 'data/'
   const limits = [], levels = []
   const halfWorld = Math.PI * 6378137
   for (const {z,minRow,maxRow,minCol,maxCol} of matrices) {

@@ -1,3 +1,4 @@
+import { dataRoot } from './endpoints.js'
 import { computed, shallowRef, ref, reactive } from 'vue'
 import { defineStore } from 'pinia'
 import { attachRoads } from './roads.js'
@@ -5,7 +6,7 @@ import { BASE, simulate, frame, movementFrame } from './simulation.js'
 import { DEFAULT_ZONE, HOME, distance, indexShelters, normalize } from './locations.js'
 
 async function read(name) {
-  const response = await fetch(import.meta.env.BASE_URL + 'data/' + name + '.json')
+  const response = await fetch(dataRoot + name + '.json')
   if (!response.ok) throw new Error(name)
   return response.json()
 }

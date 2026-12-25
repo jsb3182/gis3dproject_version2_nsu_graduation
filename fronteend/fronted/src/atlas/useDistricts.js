@@ -1,3 +1,4 @@
+import { dataRoot } from './endpoints.js'
 import { computed, ref, shallowRef, proxyRefs, watch } from 'vue'
 import { atLevel, classify, districtRows, validateDistricts } from './districts.js'
 
@@ -11,7 +12,7 @@ export function useDistricts(a) {
     status.value='loading'
     pending=(async()=>{
       try {
-        const res=await fetch(import.meta.env.BASE_URL+'data/cheonan.json')
+        const res=await fetch(dataRoot+'cheonan.json')
         if (!res.ok) throw Error()
         data.value=validateDistricts(await res.json(),a.regions,a.shelters)
         status.value='ready'

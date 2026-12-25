@@ -1,3 +1,4 @@
+import {dataBase} from './src/atlas/endpoints.js'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import { communityMode } from './src/api/community.js'
@@ -11,6 +12,7 @@ export default defineConfig({
     // 잘못된 주소나 관리자 키가 소스 번들에 들어가기 전에 중단한다.
     {name:'atlas-public-config', config(_, {mode}) {
       const env = loadEnv(mode,process.cwd(),'VITE_ATLAS_')
+      dataBase(env)
       const backend = communityMode(env)
       if (process.env.PAGES_BASE && backend === 'spring') {
         throw new Error('Pages에서는 같은 출처의 Spring 세션을 사용할 수 없습니다.')
