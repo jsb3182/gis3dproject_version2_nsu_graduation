@@ -14,6 +14,7 @@ from shapely.geometry import Point
 
 from .cheonan import ZONES, group, inverse, load_rows
 from .routes import build_routes
+from .finegrid import build_subcells
 from .shelters import PUBLIC, REGIONS, ROOT, write_json
 
 DEST = ROOT / "supabase/functions/atlas-hourly/assets"
@@ -75,9 +76,10 @@ def build(folder, source, links, output):
         geometry[zone] = membership
     routes = build_routes(links, regions, sites)
     # 원본 SHP, DBF와 개별 관측 원본은 출력 폴더로 복사하지 않는다.
-    write_json(output/"grid.json", dict(version=1, size=500, crs="EPSG:5179",
-                                        regions=geometry, codes={k: [c["code"] for c in r["cells"]]
-                                        for k, r in regions.items()}))
+    grid = dict(version=1, size=500, crs="EPSG:5179", regions=geometry,
+                codes={k: [c["code"] for c in r["cells"]] for k, r in regions.items()})
+    build_subcells(folder, grid, output)
+    write_json(output/"grid.json", grid)
     write_json(output/"roads.json", routes)
     print("천안 500m 격자", len(codes), "관측 인구를 생성하지 않았습니다.")
 
