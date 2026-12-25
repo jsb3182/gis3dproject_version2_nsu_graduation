@@ -9,6 +9,21 @@ import VectorSource from 'ol/source/Vector.js'
 export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 export const WORLD_RESOLUTION = 2 * Math.PI * 6378137 / 256
 export const clampZoom = zoom => Math.max(3, Math.min(19, zoom))
+// 2D와 3D 모두 시점의 중심을 바꾸기 전에 확대 한도를 적용한다.
+export function wheelStep(delta,mode=0) {
+  if(!Number.isFinite(delta)) return 0
+  const pixels=delta*(mode===1 ? 40 : mode===2 ? 300 : 1)
+  return Math.min(2,Math.max(-2,-pixels/300))
+}
+
+export function zoomAround(view,delta,anchor) {
+  const zoom=clampZoom(view.zoom+delta)
+  if(Math.abs(zoom-view.zoom)<1e-7) return view
+  if(!validPoint(anchor)) return {...view,zoom}
+  const weight=1-2**(view.zoom-zoom)
+  const next={lon:view.lon+(anchor.lon-view.lon)*weight,lat:view.lat+(anchor.lat-view.lat)*weight,zoom}
+  return validPoint(next) ? next : {...view,zoom}
+}
 export const motionDuration = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420
 export const validPoint = p => Number.isFinite(p?.lon) && Math.abs(p.lon) <= 180 &&
   Number.isFinite(p.lat) && Math.abs(p.lat) <= 85.05

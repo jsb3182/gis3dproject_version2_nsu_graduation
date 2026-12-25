@@ -381,8 +381,8 @@ onUnmounted(() => {
           </button>
           <button class="floating" title="검색 결과 전체 보기" aria-label="검색 결과 전체 보기" @click="thematic ? fitDistrict() : map.fitRegion()"><Maximize/></button>
           <div class="zoom floating">
-            <button aria-label="확대" title="확대" @click="map.zoomBy(1)"><Plus/></button>
-            <button aria-label="축소" title="축소" @click="map.zoomBy(-1)"><Minus/></button>
+            <button aria-label="확대" :disabled="a.view.zoom>=18.9999" :title="a.view.zoom>=18.9999 ? '최대 확대' : '확대'" @click="map.zoomBy(1)"><Plus/></button>
+            <button aria-label="축소" :disabled="a.view.zoom<=3.0001" title="축소" @click="map.zoomBy(-1)"><Minus/></button>
           </div>
           <button class="floating" aria-label="북쪽으로 정렬" title="북쪽으로 정렬" @click="map.resetNorth()"><Navigation class="north"/></button>
         </div>

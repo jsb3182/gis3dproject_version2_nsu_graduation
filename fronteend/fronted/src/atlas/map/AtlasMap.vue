@@ -102,7 +102,8 @@ const locate = new VectorLayer({zIndex: 4, source: new VectorSource()})
 const grid = new VectorLayer({zIndex: 1, source: new VectorSource()})
 const paths = new VectorLayer({zIndex:1.3,source:new VectorSource()})
 const traffic = new VectorLayer({zIndex:1.5,source:new VectorSource()})
-const view = new View({center: fromLonLat([HOME.lon, HOME.lat]), zoom: HOME.zoom, minZoom: 3, maxZoom: 19})
+const view = new View({center: fromLonLat([HOME.lon, HOME.lat]), zoom: HOME.zoom, minZoom: 3, maxZoom: 19,
+  smoothResolutionConstraint:false, smoothExtentConstraint:false})
 let map, scene, revision = 0, last = {...HOME}, disposed = false
 let failed = 0
 base.on('tileloaderror', () => { if (++failed >= 3) tileError.value = true })
@@ -327,7 +328,7 @@ onMounted(() => {
   showDistricts()
   map.on('change:size', updateBackground)
   map.on('moveend', () => {
-    if (props.mode === '3d') return
+    if (props.mode === '3d' || view.getAnimating() || view.getInteracting()) return
     updateBackground()
     const [lon, lat] = toLonLat(view.getCenter())
     const pos = {lon, lat, zoom: view.getZoom()}
@@ -393,7 +394,10 @@ onBeforeUnmount(() => {
   map?.dispose()
 })
 defineExpose({
-  zoomBy(delta) { go({...last, zoom: last.zoom + delta}) },
+  zoomBy(delta) {
+    const zoom=clampZoom(last.zoom+delta)
+    if (zoom!==last.zoom) go({...last,zoom})
+  },
   resetNorth() {
     scene?.orient(0)
     view.animate({rotation: 0, duration: motionDuration()})

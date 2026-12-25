@@ -1,4 +1,4 @@
-import { TILE_URL, WORLD_RESOLUTION, clampZoom, splitPins } from './atlasData.js'
+import { TILE_URL, WORLD_RESOLUTION, clampZoom, splitPins, wheelStep, zoomAround } from './atlasData.js'
 import { terrainGrid } from './terrainGrid.js'
 import { nativeLayers } from './vworld3d.js'
 import { buildingLayer } from './globeBuildings.js'
@@ -71,22 +71,29 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     }
   }
   const buildings = buildingLayer(C, scene)
-  let terrainTimer, commanded
+  let terrainTimer, commanded, targetElevation, width, height
   function onSurface() {
     clearTimeout(terrainTimer)
     terrainTimer = setTimeout(()=>{
       if (!lastView || viewer.isDestroyed()) return
       previousPins = []
       previousTracks = previousMovements = undefined
-      go(lastView)
+      // 지형 응답이 늦게 도착해도 직접 이동·회전한 카메라를 과거 시점으로 되돌리지 않는다.
+      if (atCommand() && Math.abs(elevation(lastView.lon,lastView.lat)-targetElevation)>.5) go(lastView)
+      else if (input) draw(input)
     },420)
   }
   const native = nativeLayers(C,scene,endpoint,onState,onSurface)
   // 건물의 명암은 접속 시각에 따른 태양 위치에 영향을 받지 않도록 고정한다.
   scene.light = new C.DirectionalLight({direction:new C.Cartesian3(0.9, -0.4, -0.6)})
   scene.globe.baseColor = C.Color.fromCssColorString('#dce6ef')
-  scene.screenSpaceCameraController.minimumZoomDistance = 70
-  scene.screenSpaceCameraController.maximumZoomDistance = 4000000
+  const controller=scene.screenSpaceCameraController
+  controller.minimumZoomDistance=2
+  controller.maximumZoomDistance=4000000
+  // 휠·핀치·오른쪽 드래그는 같은 축척으로 제한한다. 기본 관성 줌이 중복 적용되지 않게 한다.
+  controller.enableZoom=false
+  controller.inertiaZoom=0
+  viewer.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
   const color = C.Color.fromCssColorString
   const position = C.Cartesian3.fromDegrees
   const elevation = (x,y) => input?.useNative ? scene.globe.getHeight(C.Cartographic.fromDegrees(x,y)) || 0 : 0
@@ -143,13 +150,18 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     if (pending == null) pending = requestAnimationFrame(render)
   }
   let heading = 0, pitch = -C.Math.toRadians(47)
+  const atCommand=()=>commanded && C.Cartesian3.distance(commanded.position,camera.positionWC)<.001 &&
+    C.Cartesian3.distance(commanded.direction,camera.directionWC)<1e-7
   function go(pos) {
     lastView = pos
+    width=element.clientWidth
+    height=element.clientHeight
     viewer.resize()
+    targetElevation=elevation(pos.lon,pos.lat)
     camera.lookAt(point(pos.lon, pos.lat), new C.HeadingPitchRange(heading, pitch,
       rangeFactor(pos.lat) / 2 ** pos.zoom))
     camera.lookAtTransform(C.Matrix4.IDENTITY)
-    commanded = C.Cartesian3.clone(camera.positionWC)
+    commanded = {position:C.Cartesian3.clone(camera.positionWC),direction:C.Cartesian3.clone(camera.directionWC)}
     if (input) draw(input)
     scene.requestRender()
   }
@@ -213,8 +225,8 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
       disableDepthTestDistance: Infinity, pixelSize: 19, color: color('#00a7aa'), outlineColor: C.Color.WHITE, outlineWidth: 3})
   }
 
-  camera.moveEnd.addEventListener(() => {
-    if (commanded && C.Cartesian3.distance(commanded,camera.positionWC) < 0.001) return
+  function syncCamera() {
+    if (atCommand()) return
     commanded = null
     const pixel = centerPixel()
     const ray = camera.getPickRay(pixel)
@@ -222,16 +234,53 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     if (!p) return
     const q = C.Cartographic.fromCartesian(p)
     const lat = C.Math.toDegrees(q.latitude)
-    const zoom = clampZoom(Math.log2(rangeFactor(lat) / C.Cartesian3.distance(p, camera.positionWC)))
+    const actual = Math.log2(rangeFactor(lat) / C.Cartesian3.distance(p, camera.positionWC))
+    const zoom = clampZoom(actual)
     // 원점을 카메라가 바라보는 지점에 두어 직접 회전한 시점도 다음 이동에서 유지한다.
     const local = C.Matrix4.inverseTransformation(C.Transforms.eastNorthUpToFixedFrame(p), new C.Matrix4())
     const direction = C.Matrix4.multiplyByPointAsVector(local, camera.directionWC, new C.Cartesian3())
     heading = Math.atan2(direction.x, direction.y)
     pitch = C.Math.clamp(C.Math.asinClamped(direction.z), -1.55, -0.35)
     lastView = {lon: C.Math.toDegrees(q.longitude), lat, zoom}
+    if (Math.abs(actual-zoom)>.0001) go(lastView)
     onView(lastView)
     if (input) draw(input)
-  })
+  }
+  camera.moveEnd.addEventListener(syncCamera)
+  function changeZoom(delta,pixel) {
+    if (!lastView || !delta || !Number.isFinite(delta)) return
+    if (!atCommand()) syncCamera()
+    if (clampZoom(lastView.zoom+delta)===lastView.zoom) return
+    const ray=pixel && camera.getPickRay(pixel)
+    const hit=ray && scene.globe.pick(ray,scene)
+    const location=hit && C.Cartographic.fromCartesian(hit)
+    const next=zoomAround(lastView,delta,location && {
+      lon:C.Math.toDegrees(location.longitude),lat:C.Math.toDegrees(location.latitude)
+    })
+    if (next===lastView) return
+    go(next)
+    onView(next)
+  }
+  function onWheel(event) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    const bounds=scene.canvas.getBoundingClientRect()
+    changeZoom(wheelStep(event.deltaY,event.deltaMode),
+      new C.Cartesian2(event.clientX-bounds.left,event.clientY-bounds.top))
+  }
+  scene.canvas.addEventListener('wheel',onWheel,{passive:false,capture:true})
+  const handler=viewer.screenSpaceEventHandler
+  const events=C.ScreenSpaceEventType
+  let dragging=false
+  handler.setInputAction(()=>{dragging=true},events.RIGHT_DOWN)
+  handler.setInputAction(()=>{dragging=false},events.RIGHT_UP)
+  handler.setInputAction(({startPosition,endPosition})=>{
+    if (dragging) changeZoom((endPosition.y-startPosition.y)/140)
+  },events.MOUSE_MOVE)
+  handler.setInputAction(({distance})=>{
+    const start=distance.startPosition.y, end=distance.endPosition.y
+    if (start>0 && end>0) changeZoom(Math.log2(end/start))
+  },events.PINCH_MOVE)
   viewer.screenSpaceEventHandler.setInputAction(e => {
     const picked = scene.pick(e.position)
     const target = picked?.id
@@ -267,11 +316,13 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     scene.requestRender()
   }
   const resize = new ResizeObserver(() => {
-    if (lastView && element.clientWidth && element.clientHeight) go(lastView)
+    if (lastView && element.clientWidth && element.clientHeight &&
+        (element.clientWidth!==width || element.clientHeight!==height)) go(lastView)
   })
   resize.observe(element)
   return {go, draw, buildings, highlight, orient, destroy() {
     resize.disconnect()
+    scene.canvas.removeEventListener('wheel',onWheel,true)
     clearTimeout(terrainTimer)
     native.destroy()
     cancelAnimationFrame(pending)

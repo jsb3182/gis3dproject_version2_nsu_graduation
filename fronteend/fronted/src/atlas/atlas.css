@@ -116,6 +116,7 @@ main{display:flex;height:calc(100% - var(--header));position:relative}
 .toolbox button svg,.close-btn svg{width:20px;height:20px}
 .toolbox button{color:#293e58}
 .zoom{display:flex;flex-direction:column;align-items:center;overflow:hidden}
+.zoom button:disabled{color:#8c9cae;background:#f0f4f9;cursor:default}
 .zoom button+button{border-top:1px solid var(--line)}
 .north{transform:rotate(-45deg);color:var(--blue);fill:#e5efff}
 .map-credit{position:absolute;bottom:0;right:0;background:#ffffffec;color:#405369;padding:3px 7px;font:11px/1.3 sans-serif;letter-spacing:0;z-index:1}
