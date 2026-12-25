@@ -7,13 +7,16 @@ import {statistic as fmt} from './districts.js'
 import {METERS_PER_FLOOR} from './map/buildings.js'
 import {useAtlas} from './store.js'
 
-const props=defineProps({building:Object,rows:Array})
+const props=defineProps({building:Object,rows:Array,observed:Object})
 const emit=defineEmits(['center','site'])
 const a=useAtlas()
 const info=computed(()=>describeBuilding(props.building))
 const around=computed(()=>surrounding(info.value.point,a.shelters,a.closed))
 const area=computed(()=>containingArea(info.value.point,props.rows))
-const local=computed(()=>containingCell(info.value.point,
+const hourly=computed(()=>a.tab==='hourly')
+const local=computed(()=>hourly.value ?
+  containingCell(info.value.point,props.observed ? [{stats:props.observed}] : [],null) :
+  containingCell(info.value.point,
   a.tab==='sim' && a.result ? [{key:a.zone,stats:a.result}] : a.comparisons,area.value))
 </script>
 
@@ -42,9 +45,9 @@ const local=computed(()=>containingCell(info.value.point,
     </button>
     <h3>{{area?.name || '선택 위치'}} · 500m 격자</h3>
     <template v-if="local">
-      <div class="pair"><span>모의 인구 {{num(local.demand)}}명</span><b>{{a.config.minutes}}분 내 배정 {{num(local.assigned)}}명</b></div>
+      <div class="pair"><span>{{hourly ? '집계 인구' : '모의 인구'}} {{num(local.demand)}}명</span><b>{{a.config.minutes}}분 내 배정 {{num(local.assigned)}}명</b></div>
       <div class="pair"><span>미배정 {{num(local.missing)}}명</span><span>평균 이동 {{fmt(local.walking,'분')}}</span></div>
-      <p class="basis">격자 전체 모의 수요 기준 · 건물 재실 인원은 미확인</p>
+      <p class="basis">격자 전체 {{hourly ? '집계' : '모의 수요'}} 기준 · 건물 재실 인원은 미확인</p>
     </template>
     <p v-else class="basis">이 위치에 해당하는 분석 격자가 없습니다.</p>
     <button class="center-building" @click="emit('center')"><Crosshair :size="15"/>선택 위치로 이동</button>

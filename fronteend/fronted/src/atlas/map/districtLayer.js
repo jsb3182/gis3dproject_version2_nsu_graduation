@@ -55,7 +55,7 @@ export function districtLayer(map) {
     }
     heat.getSource().addFeatures(layer.hot.map(cell=>{
       const f=pointFeature(cell)
-      f.set('weight',(cell.population-cell.served)/layer.peak)
+      f.set('weight',(cell.heatWeight ?? (cell.population-cell.served))/layer.peak)
       return f
     }))
     heat.setVisible(true)

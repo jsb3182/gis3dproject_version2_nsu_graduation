@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, 
 import { BarChart3, Map as MapIcon, Route, Info, LocateFixed, Layers, Minus, Plus, Maximize, X,
   Building2, Users, Copy, Check, Play, Pause, RotateCcw, ChevronUp, ChevronDown, Box, MapPin, Navigation,
   Columns2, RotateCw, Axis3d, Crosshair, ExternalLink, Database, LoaderCircle, MessageSquareText, UserRound } from '@lucide/vue'
+import { useHourly, hourlyOrigin, HOURLY_API } from './useHourly.js'
 import { useAtlas } from './store.js'
 import { km, num, distance, ground, HOME } from './locations.js'
 import { useDistricts, extentPoints } from './useDistricts.js'
@@ -19,9 +20,11 @@ import { communityMode } from '../api/community.js'
 
 const BuildingPanel = defineAsyncComponent(() => import('./BuildingPanel.vue'))
 const DistrictPanel = defineAsyncComponent(() => import('./DistrictPanel.vue'))
+const HourlyPanel = defineAsyncComponent(() => import('./HourlyPanel.vue'))
 const ResearchPanel = defineAsyncComponent(() => import('./ResearchPanel.vue'))
 const community = ref(), member = shallowRef(null)
-const tileEndpoint = tileBase({
+const localAtlas = hourlyOrigin(location.origin)
+const tileEndpoint = localAtlas ? HOURLY_API+'/atlas-vworld' : tileBase({
   VITE_ATLAS_VWORLD:import.meta.env.VITE_ATLAS_VWORLD,
   VITE_ATLAS_SUPABASE_URL:import.meta.env.VITE_ATLAS_SUPABASE_URL
 })
@@ -30,8 +33,8 @@ const useNative = ref(!!nativeUrl)
 const nativeState = ref({terrain:'loading',model:'loading'})
 const buildingUrl = buildingEndpoint(tileEndpoint)
 const viewParam = new URLSearchParams(location.search).get('view')
-const directView = ['','#map','#sim','#analysis','#themes'].includes(location.hash) && ['3d','split'].includes(viewParam)
-const basemap = ref(tileEndpoint ? (directView && location.hash!=='#themes' ? 'aerial' : 'street') : 'osm')
+const directView = ['','#map','#sim','#analysis','#themes','#hourly'].includes(location.hash) && ['3d','split'].includes(viewParam)
+const basemap = ref(tileEndpoint ? (directView && !['#themes','#hourly'].includes(location.hash) ? 'aerial' : 'street') : 'osm')
 const globeBasemap=ref(tileEndpoint ? 'aerial' : 'osm')
 const globeImagery=computed(()=>mapSources(globeBasemap.value,tileEndpoint))
 const imagery = computed(() => mapSources(basemap.value, tileEndpoint))
@@ -49,14 +52,20 @@ const provider = communityMode({
 })
 
 const a = useAtlas()
-const d = useDistricts(a)
-const thematic = computed(()=>a.tab==='themes')
+const districts = useDistricts(a)
+const h = useHourly(a)
+const hourly = computed(()=>a.tab==='hourly')
+const d = computed(()=>hourly.value ? h : districts)
+const thematic = computed(()=>a.tab==='themes' || hourly.value)
+const replay = computed(()=>hourly.value ? h.result : a.tab==='sim' ? a.result : null)
+const playingView = computed(()=>!!replay.value?.tracks.length || a.tab==='sim')
 if (directView) {
   a.mode = viewParam
   if (!location.hash || location.hash === '#map') a.focus = {...HOME,zoom:17}
 }
 const tabs = [{id: 'map', title: '지도 탐색', icon: MapIcon}, {id: 'analysis', title: '지역 분석', icon: BarChart3},
   {id:'themes', title:'주제도',icon:MapPinned}, {id: 'sim', title: '시뮬레이션', icon: Route}]
+if (localAtlas) tabs.splice(3,0,{id:'hourly',title:'유동인구',icon:Users})
 const map = ref(), info = ref(), message = ref(''), layers = ref(false), open = ref(false), locating = ref(false)
 const stack = shallowRef([]), cell = ref(null), copied = ref(false)
 const network = ref(false)
@@ -115,12 +124,12 @@ function showBuilding(value) {
   dismiss()
   showBuildings.value = true
   building.value = value
-  if (a.area) d.load()
+  if (a.area && !hourly.value) d.value.load()
   open.value = false
 }
 function nearestSite(site) {
   // 전국 목록에서 가장 가까운 시설을 선택할 수 있도록 필요한 경우에만 탐색으로 이동한다.
-  if (!a.visible.includes(site) || (thematic.value && !d.sites.includes(site))) {
+  if (!a.visible.includes(site) || (thematic.value && !d.value.sites.includes(site))) {
     chooseTab('map',true,false)
     a.resetSearch()
   }
@@ -154,12 +163,14 @@ async function fit() {
   open.value = false
 }
 function fitDistrict() {
-  if (!thematic.value || !d.frame.length) return
-  map.value?.fitRegion(extentPoints(d.frame),16)
+  if (!thematic.value || !d.value.frame.length) return
+  if (hourly.value && h.observedPoints.length) map.value?.fitRegion(h.observedPoints,15)
+  else map.value?.fitRegion(extentPoints(d.value.frame),16)
 }
 function selectDistrict(code) {
   dismiss()
-  d.selected=code
+  if (hourly.value) h.preview=false
+  d.value.selected=code
   if (a.mode==='3d') a.mode='split'
   nextTick(fitDistrict)
   open.value=false
@@ -173,8 +184,17 @@ function inspectDistrict(row) {
   a.focus={lon:site?.lon??lon,lat:site?.lat??lat,zoom:17}
   open.value=false
 }
-watch(()=>[d.status,d.gu,d.town,d.level],()=>{if (thematic.value) nextTick(fitDistrict)})
-watch(()=>a.area,area=>{if(area && (thematic.value || building.value)) d.load()})
+watch(()=>[d.value.status,d.value.gu,d.value.town,d.value.level],()=>{if (thematic.value) nextTick(fitDistrict)})
+watch(()=>a.area,area=>{if(area && !hourly.value && (thematic.value || building.value)) districts.load()})
+watch(()=>h.result,()=>{
+  if (!hourly.value) return
+  a.playing=false
+  a.minute=a.config.minutes
+  a.phase=0
+  dismiss()
+})
+watch(()=>h.day,()=>{if(hourly.value) nextTick(fitDistrict)})
+watch(()=>h.gu,()=>{if(hourly.value) dismiss()})
 function chooseTab(id, update = true, fitArea = true) {
   if (!tabs.some(t => t.id === id)) id = 'map'
   if (update && location.hash !== '#' + id) history.pushState(null, '', '#' + id)
@@ -186,12 +206,13 @@ function chooseTab(id, update = true, fitArea = true) {
   network.value = false
   a.tab = id
   a.pinsVisible = a.gridVisible = true
-  if (id==='themes') {
+  if (thematic.value) {
+    h.preview=false
     a.gridVisible=a.pinsVisible=false
     if(a.mode==='3d') a.mode='split'
     open.value=false
-    if (d.status==='ready') nextTick(fitDistrict)
-    else if (a.area) d.load()
+    if (d.value.status==='ready') nextTick(fitDistrict)
+    else if (hourly.value || a.area) d.value.load()
   } else if (fitArea) fit()
 }
 function restoreTab() {
@@ -222,14 +243,22 @@ function requestLocation() {
     notify('위치를 확인할 수 없습니다. 위치 권한을 확인하거나 주소로 검색하세요.')
   }, {timeout: 9000, maximumAge: 60000})
 }
-function routePreview(path = showcase(a.result), play = true) {
+async function routePreview(path = replay.value && showcase(replay.value), play = true) {
   if (!path?.track) return notify('이 조건에서 도로로 연결된 배정이 없습니다.')
   a.playing = false
   a.showMovements = true
   a.minute = a.phase = 0
   open.value = false
   dismiss()
-  map.value.fitRegion(path.track.coords.map(([lon,lat])=>({lon,lat})),17,true)
+  if (hourly.value) {
+    h.preview=!play
+    a.mode='split'
+    await nextTick()
+  }
+  // 소수의 관측 경로는 함께 보여 주고, 광역 자료는 대표 경로로 확대한다.
+  const routes = hourly.value && play && replay.value.tracks.length<=8
+    ? replay.value.tracks : [path]
+  map.value.fitRegion(routes.flatMap(r=>r.track.coords.map(([lon,lat])=>({lon,lat}))),17,true)
   if (play) nextTick(() => { a.playing = true })
 }
 function togglePlay() {
@@ -331,23 +360,25 @@ onUnmounted(() => {
           <component :is="open ? ChevronDown : ChevronUp" :size="15"/>
         </button>
         <div v-if="a.loading" class="empty"><LoaderCircle class="spinner"/>시설 정보를 불러오는 중입니다.</div>
-        <div v-else-if="a.failed || (!isMap && a.simulationError)" class="empty">
+        <div v-else-if="a.failed || (!isMap && !hourly && a.simulationError)" class="empty">
           자료를 불러오지 못했습니다.<button class="secondary" @click="a.load">다시 시도</button>
         </div>
         <SearchPanel v-else-if="isMap" @fit="fit" @locate="requestLocation" @pick="pick" @expand="open = true"/>
+        <HourlyPanel v-else-if="hourly" :h="h" @pick="selectDistrict" @preview="routePreview(h.example,false)"
+          @simulate="routePreview()" @fit="fitDistrict" @info="info.showModal()"/>
         <DistrictPanel v-else-if="thematic && a.area" :d="d" @pick="selectDistrict" @fit="fitDistrict" @building="inspectDistrict" @info="info.showModal()"/>
         <ResearchPanel v-else-if="a.area" @themes="chooseTab('themes')" @preview="routePreview()" @simulate="chooseTab('sim')" @info="info.showModal()"/>
         <div v-else class="empty">분석 결과를 준비하고 있습니다.</div>
       </aside>
-      <section class="geography" :class="{hybrid:hasGlobe, comparing:a.mode === 'split', simulating:a.tab === 'sim'}" aria-label="대피소 지도">
+      <section class="geography" :class="{hybrid:hasGlobe, comparing:a.mode === 'split', simulating:playingView}" aria-label="대피소 지도">
         <AtlasMap ref="map" :shelters="thematic ? d.sites : a.visible" :districts="thematic ? d.layer : null" :district-code="d.selected" @district="selectDistrict" :mode="a.mode" :selected-id="a.selectedId" :focus="a.focus"
-          :user-location="a.location" :cells="a.cells" :closed-ids="a.closed" :show-grid="a.gridVisible"
+          :user-location="a.location" :cells="hourly ? h.cells : a.cells" :closed-ids="a.closed" :show-grid="hourly ? !!h.result : a.gridVisible"
           :show-network="network" @network-error="disableNetwork"
           :imagery="imagery" :globe-imagery="globeImagery" @imagery-error="fallbackMap"
           :native-url="nativeUrl" :use-native="useNative" @native-state="nativeState = $event"
           :building-url="buildingUrl" :show-buildings="showBuildings" :active-building="building"
           @building="showBuilding" @building-state="buildingState = $event"
-          :movements="a.movements" :tracks="a.tracks"
+          :movements="hourly ? h.movements : a.movements" :tracks="hourly ? h.tracks : a.tracks"
           :show-shelters="a.pinsVisible" @view="a.view = $event" @select="onPin" @stack="showStack" @cell="showCell"
           @error="a.mode = '2d'; notify($event)"/>
         <div class="map-top">
@@ -384,7 +415,7 @@ onUnmounted(() => {
               <button @click="map.orient(null,47)">기본</button>
               <button @click="map.orient(null,80)">위에서</button>
             </div>
-            <label v-if="a.tab === 'sim'" class="switch-label"><input type="checkbox" v-model="a.showMovements">배정 경로와 이동 그룹</label>
+            <label v-if="playingView" class="switch-label"><input type="checkbox" v-model="a.showMovements">배정 경로와 이동 그룹</label>
             <label v-if="!isMap && !thematic" class="switch-label"><input type="checkbox" v-model="a.gridVisible" @change="network = false; cell = null">모의 인구 격자</label>
             <label v-if="!thematic" class="switch-label"><input type="checkbox" v-model="network" @change="a.gridVisible = !network; cell = null">기존 거리 계산 근거</label>
             <small v-if="!thematic">기존 GeoServer 격자는 종전 거리 모형을 비교하는 자료입니다. 현재 도로 배정 결과는 모의 인구 격자에서 확인하세요.</small>
@@ -409,7 +440,7 @@ onUnmounted(() => {
         </div>
         <div class="map-badges">
           <span v-if="isMap" class="floating"><MapPin :size="17"/>전국 민방위 대피시설 <b>{{ num(a.shelters.length) }}곳</b></span>
-          <span v-else-if="thematic" class="floating"><MapPinned :size="16"/>{{d.current?.name || d.scope}} <b>{{d.layer.meta.title}}</b></span>
+          <span v-else-if="thematic" class="floating"><MapPinned :size="16"/>{{d.current?.name || d.scope}} <b>{{hourly && h.counts ? h.hour+'시 ' : ''}}{{d.layer.meta.title}}</b></span>
           <span v-else-if="a.area" class="floating"><Route :size="17"/>{{a.area.name}} <b>연구용 모의 인구</b></span>
           <button v-if="a.location" class="floating" @click="a.location = null"><Crosshair :size="15"/>내 위치 해제 <X :size="14"/></button>
         </div>
@@ -434,13 +465,13 @@ onUnmounted(() => {
             </div>
             <small v-if="!a.selected.virtual">등록 정원은 실시간 잔여 인원이 아닙니다.</small>
           </template>
-          <BuildingPanel v-else-if="building" :building="building" :rows="d.rows" @center="nearby" @site="nearestSite"/>
+          <BuildingPanel v-else-if="building" :building="building" :rows="d.rows" :observed="hourly ? h.result : null" @center="nearby" @site="nearestSite"/>
           <template v-else-if="cell">
-            <div class="eyebrow">500m 격자 · 모의 인구</div>
-            <h2>{{a.tab === 'sim' ? a.minute : a.config.minutes}}분 경과</h2>
-            <p>가정한 {{num(cell.population)}}명 중 {{num(cell.arrived)}}명 도착</p>
+            <div class="eyebrow">500m 격자 · {{hourly ? h.hour+'시 집계' : '모의 인구'}}</div>
+            <h2>{{replay ? a.minute : a.config.minutes}}분 경과</h2>
+            <p>{{hourly ? '집계된' : '가정한'}} {{num(cell.population)}}명 중 {{num(cell.arrived)}}명 도착</p>
             <b>이동 중 {{num(cell.travelling)}}명 · 미배정 {{num(cell.unassigned)}}명</b>
-            <button v-for="r in a.tab === 'sim' ? cell.routes : []" :key="r.id" class="stacked" @click="routePreview(r)">
+            <button v-for="r in replay ? cell.routes : []" :key="r.id" class="stacked" @click="routePreview(r)">
               <Route :size="15"/> {{num(r.people)}}명 · {{km(r.meters)}} · {{r.minutes}}분 경로 재생
             </button>
           </template>
@@ -453,11 +484,12 @@ onUnmounted(() => {
           <b>{{a.tab === 'sim' ? '미도착' : '미배정'}} 비율</b>
           <span>0%</span><i v-for="c in GRID_COLORS" :key="c" :style="{background: c}"></i><span>100%</span>
         </div>
-        <div v-if="thematic && d.status==='ready' && a.mode!=='3d'" class="legend floating thematic-key">
+        <div v-if="thematic && d.status==='ready' && a.mode!=='3d'" :class="['legend','floating','thematic-key',{raised:playingView}]">
           <div><b>{{d.layer.meta.title}}</b><span v-if="d.metric!=='heat'">{{d.layer.meta.unit}}</span><span v-else>상대 밀도</span>
             <span class="empty-swatch"><i :style="{background:noData}"></i>자료 없음</span></div>
           <template v-if="d.metric==='heat'">
-            <div v-if="d.layer.peak">낮음<i class="gradient" :style="{background:'linear-gradient(to right,'+heatColors.join(',')+')'}"></i>높음</div>
+            <div v-if="d.layer.hot.length">낮음<i class="gradient" :style="{background:'linear-gradient(to right,'+heatColors.join(',')+')'}"></i>높음</div>
+            <div v-else-if="hourly">{{h.result ? '관측 격자 0명' : '선택 범위 관측값 없음'}}</div>
             <div v-else>표시할 미배정 수요 없음</div>
           </template>
           <div v-else-if="d.layer.ceiling" class="breaks">
@@ -466,7 +498,7 @@ onUnmounted(() => {
           </div>
           <div v-else>{{d.layer.areas.some(r=>r.value!=null) ? '범위 내 최댓값 0' : '분석 자료 없음'}}</div>
         </div>
-        <button v-if="thematic && a.mode==='3d'" class="legend floating" @click="a.mode='split'">2D 주제도 함께 보기</button>
+        <button v-if="thematic && a.mode==='3d'" :class="['legend','floating',{raised:playingView}]" @click="a.mode='split'">2D 주제도 함께 보기</button>
         <div v-if="network" :class="['legend','floating',{raised: a.tab === 'sim'}]">
           <b>거리 계산</b><i style="background:#156e92"></i><span>도로망 근사</span>
           <i style="background:#bf641d"></i><span>직선거리 보정</span>
@@ -479,10 +511,10 @@ onUnmounted(() => {
           <span v-if="hasGlobe && !useNative && showBuildings && buildingState.count">건물 층당 {{METERS_PER_FLOOR}}m 추정</span>
           <span v-if="showBuildings && a.view.zoom>=14 && !building">건물을 눌러 분석</span>
         </div>
-        <div v-if="a.tab === 'sim' && a.result" class="timeline floating">
+        <div v-if="playingView && replay" class="timeline floating">
           <button class="play" @click="togglePlay" :aria-label="a.playing ? '일시 정지' : '재생'"><component :is="a.playing ? Pause : Play" :size="18" fill="currentColor"/></button>
           <div class="progress-box">
-            <div><b>{{a.minute}}분 / {{a.config.minutes}}분</b><span>이동 {{num(a.result.assigned - a.result.arrivals[a.minute])}} · 도착 <strong>{{num(a.result.arrivals[a.minute])}}</strong>명</span></div>
+            <div><b>{{a.minute}}분 / {{a.config.minutes}}분</b><span>이동 {{num(replay.assigned - replay.arrivals[a.minute])}} · 도착 <strong>{{num(replay.arrivals[a.minute])}}</strong>명</span></div>
             <input v-model.number="a.minute" type="range" min="0" :max="a.config.minutes" @input="a.playing = false" aria-label="경과 시간">
           </div>
           <button class="icon-btn" aria-label="처음으로" @click="a.playing = false; a.minute = a.phase = 0"><RotateCcw :size="17"/></button>
@@ -510,6 +542,11 @@ onUnmounted(() => {
         <p>2D+3D를 누르면 두 지도의 중심과 확대 단계가 연결됩니다. 대피소와 모의 인구, 이동 그룹은 한 번에 조절할 수 있습니다. 회전은 3D에만 적용되며 레이어에서 보는 각도를 바꿀 수 있습니다.</p>
         <p>천안시 주제도는 <a href="https://www.data.go.kr/data/15059008/openapi.do" target="_blank" rel="noopener">국토교통부 브이월드 법정구역 경계</a>를 사용합니다. 148개 리와 리가 없는 31개 동을 함께 표시합니다. 격자 중심이 구 경계 밖에 있는 15개는 주제도에서 제외합니다. 정원과 시설 수는 시설 위치 기준이며 배정 인원은 출발 격자 기준입니다. 평균 시간은 배정 인원으로 가중합니다.</p>
         <p v-if="buildingUrl">건물 확대를 누르면 선택한 시설 또는 지도 중심 주변을 확대합니다. 브이월드 3D 지도 API의 표고와 입체모형을 불러옵니다. 지역에 따라 건물의 세부 수준이 다르고 2D 도로명주소 외곽선과 다를 수 있습니다. 레이어에서 3D 지형·모형을 끄면 층당 {{METERS_PER_FLOOR}}m를 적용한 추정 모형으로 전환합니다. 표시 높이는 선택한 지점의 모형 표면과 지표의 차이 또는 지상 층수로 추정합니다. 건물 외곽 면적은 수평 투영 면적입니다. 고도와 건물은 배정 계산에서 제외됩니다.</p>
+        <template v-if="localAtlas">
+          <h3>천안시 시간대별 유동인구</h3>
+          <p>유동인구 탭에서는 한국 시각 기준으로 선택한 시간의 500m 격자별 인구를 합산합니다. 빈칸은 미관측으로 제외하고 0명은 관측 격자에 포함합니다. CSV는 브라우저 메모리에서만 사용합니다.</p>
+          <p>히트맵은 선택 범위 내 하루 최대 격자 인구를 기준으로 표시합니다. 도로 배정은 집계된 인구가 함께 이동한다고 가정합니다. 격자 수 주제도와 경로 미리보기에는 인구를 사용하지 않습니다.</p>
+        </template>
         <h3>격자 색상과 모의실험</h3>
         <p>레이어에서 기존 거리 계산 근거를 켜면 이전 모형에서 천안·아산 격자별로 이동 비용이 가장 낮은 시설까지의 거리 산출 방식을 볼 수 있습니다. 파랑은 도로망 근사, 주황은 직선거리의 1.3배입니다. 폐쇄와 후보 추가 전의 자료를 GeoServer에서 미리 그렸습니다.</p>
         <p>2025년 500m 격자에 가상 인구를 배치하고 선택한 주의 통신 모바일 시군구 관외 유입·유출 건수 비율을 적용합니다. 반복 이동이 포함되므로 실제 체류 인구로 해석할 수 없습니다. 천안 두 구와 아산의 시설 인근만 계산하며 권역을 넘는 이동은 제외합니다.</p>

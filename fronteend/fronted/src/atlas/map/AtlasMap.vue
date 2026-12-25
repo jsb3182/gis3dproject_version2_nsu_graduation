@@ -220,7 +220,8 @@ function updatePins() {
 function updateGrid() {
   if (props.mode === '3d') return refresh3D()
   grid.getSource().clear(true)
-  if (props.showGrid) {
+  // 2D 히트맵 위에는 미도착 격자를 겹치지 않고 3D에만 표시한다.
+  if (props.showGrid && !props.districts) {
     grid.getSource().addFeatures(props.cells.flatMap(cell => {
       const bounds = cellBounds(cell)
       if (!bounds) return []
