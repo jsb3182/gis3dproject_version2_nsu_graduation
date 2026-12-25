@@ -1,25 +1,12 @@
-name: 대피지도 검증과 무료 배포
+name: 대피지도 수동 검증
 on:
-  push:
-    branches: [codex/atlas-release]
-    paths:
-      - 'fronteend/fronted/**'
-      - 'supabase/functions/_shared/**'
-      - 'supabase/functions/atlas-vworld/**'
-      - 'supabase/functions/atlas-buildings/**'
-      - 'supabase/functions/atlas-vworld3d/**'
-      - 'backend/gisgraduation_version2_backend/docker-compose.tiles.yml'
-      - 'backend/atlas-geoserver/smoke.py'
-      - 'python/webgis/**'
-      - 'python/requirements.txt'
-      - '.github/workflows/atlas-pages.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: atlas-pages
+  group: atlas-manual-check
   cancel-in-progress: false
 
 jobs:
@@ -92,7 +79,8 @@ jobs:
       - name: 가입 직후 로그인 설정과 공개 게시판·브이월드 연결 확인
         run: node scripts/check-community.mjs
         env: &atlas_env
-          PAGES_BASE: /${{ github.event.repository.name }}/
+          PAGES_BASE: /
+          ATLAS_HOSTING_ORIGIN: 'https://shelter-atlas-jsb3182.web.app'
           VITE_ATLAS_SUPABASE_URL: ${{ vars.ATLAS_SUPABASE_URL }}
           VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY: ${{ vars.ATLAS_SUPABASE_PUBLISHABLE_KEY }}
           VITE_ATLAS_GEOSERVER_ORIGIN: ${{ vars.ATLAS_GEOSERVER_ORIGIN }}
@@ -111,22 +99,3 @@ jobs:
         run: |
           gdalinfo -nomd dist/data/WMTSCapabilities.xml > "$RUNNER_TEMP/wmts-info.txt"
           grep -q 'Driver: WMTS/' "$RUNNER_TEMP/wmts-info.txt"
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
-        with:
-          path: fronteend/fronted/dist
-
-  deploy:
-    if: github.ref == 'refs/heads/codex/atlas-release'
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: GitHub Pages에 정적 산출물 배포
-        id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
