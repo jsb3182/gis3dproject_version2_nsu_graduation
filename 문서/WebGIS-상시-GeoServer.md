@@ -1,6 +1,6 @@
 # 대피지도 전용 GeoServer 운영
 
-[대피지도](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/#sim)는 기본적으로 GitHub Pages의 정적 WMTS 타일 111개를 사용한다. 별도의 [컨테이너](../backend/atlas-geoserver/Dockerfile)를 배포하면 거리 계산 근거 레이어를 WMS 1.1.1로 요청할 수 있다. [GitHub 실행 검사](../.github/workflows/atlas-geoserver.yml)는 기동과 지도 출력을 검증한 뒤 컨테이너를 종료한다. 계속 실행하려면 독립된 서버가 필요하다.
+[대피지도](https://shelter-atlas-jsb3182.web.app/#sim)는 기본적으로 Firebase Hosting의 정적 WMTS 타일 111개를 사용한다. 별도의 [컨테이너](../backend/atlas-geoserver/Dockerfile)를 배포하면 거리 계산 근거 레이어를 WMS 1.1.1로 요청할 수 있다. [GitHub 실행 검사](../.github/workflows/atlas-geoserver.yml)는 기동과 지도 출력을 검증한 뒤 컨테이너를 종료한다. 계속 실행하려면 독립된 서버가 필요하다.
 
 [512MiB 컨테이너 검사 기록](https://github.com/jsb3182/gis3dproject_version2_nsu_graduation/actions/runs/51338737169)에서 격자 1,346개의 EPSG:4326 이미지 2장과 EPSG:3857 이미지 12장을 확인했다. 후자는 최대 네 요청을 동시에 보냈다. 요청 직후 메모리는 435.7MiB였다. 이 값은 단일 실행의 측정치다.
 
@@ -46,12 +46,12 @@ northflank create service combined --projectId shelter-atlas --noDefaults --file
 python backend/atlas-geoserver/smoke.py https://<공개호스트>
 ```
 
-5. GitHub 저장소의 Actions 변수 `ATLAS_GEOSERVER_ORIGIN`을 같은 HTTPS 주소로 설정하고 `codex/atlas-release`의 [Pages 배포](../.github/workflows/atlas-pages.yml)를 실행한다. 배포 전 실제 WMS 이미지와 브라우저 접근 허용 헤더를 확인한다. 공개 화면의 **레이어 → 거리 계산 근거**에서 2D와 3D 모두 확인한다.
+5. 직접 게시할 PowerShell 세션에서 `VITE_ATLAS_GEOSERVER_ORIGIN` 환경 변수를 같은 HTTPS 주소로 설정하고 [Firebase 배포 절차](WebGIS-배포-운영.md#고정-주소에-직접-배포하기)를 따른다. 배포 전 실제 WMS 이미지와 브라우저 접근 허용 헤더를 확인한다. 공개 화면의 **레이어 → 거리 계산 근거**에서 2D와 3D 모두 확인한다.
 6. QGIS의 WMS 연결 주소는 `https://<공개호스트>/wms`다. 버전 1.1.1에서 `atlas:network` 레이어를 선택한다. 한 요청의 폭과 높이는 각 512픽셀 이하로 지정한다. 현재 지원하는 지도 좌표계는 EPSG:4326과 EPSG:3857이다.
 
 ## 보안 및 복구
 
 - [빌드 허용 목록](../backend/atlas-geoserver/Dockerfile.dockerignore)과 명시한 복사 경로로 공개 격자, 변환 모듈과 서버 설정만 포함한다. 기존 PostGIS와 데이터 디렉터리를 공유하지 않는다. 원본 인구 자료나 계정은 이미지에 넣지 않는다.
 - [공개 진입점](../backend/atlas-geoserver/gateway.py)은 허용한 WMS 요청에서 필요한 값만 뽑아 다시 조립한다. 내부 Tomcat은 `127.0.0.1:18080`에만 바인딩한다. 원격 관리자 화면, REST 관리 API, WFS와 임의 스타일은 제공하지 않는다. 관리자 암호는 기동마다 생성한다.
-- 프론트는 WMS 타일 장애 시 같은 레이어의 Pages 타일로 전환한다. 계속 문제가 생기면 GitHub의 `ATLAS_GEOSERVER_ORIGIN`을 비우고 Pages를 다시 배포한다. 기존 서비스는 보존한다.
+- 프론트는 WMS 타일 장애 시 같은 레이어의 Firebase 정적 타일로 전환한다. 계속 문제가 생기면 빌드 세션의 `VITE_ATLAS_GEOSERVER_ORIGIN`을 비우고 Firebase에 다시 게시한다. 기존 서비스는 보존한다.
 - 컨테이너의 상태, 메모리와 트래픽을 점검한다. 512MiB 시험 통과만으로 실제 동시 사용자 수나 무중단 운영을 보장하지 않는다. 새 격자를 반영하려면 [자료 갱신 절차](../python/README.md)를 따른 후 WMS와 WMTS를 같은 커밋에서 배포한다.

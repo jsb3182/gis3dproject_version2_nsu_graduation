@@ -43,15 +43,17 @@ Compose를 쓸 때는 GeoServer의 /opt/atlas/coverage.gpkg에서 읽을 수 있
 
 ## 공개 WMTS 사용과 자동 갱신
 
-[WMTS 연결 문서](https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml)를 REST 방식 WMTS 클라이언트에서 연다. 레이어는 `atlas:network`, 좌표계는 EPSG:3857, 확대 단계는 3~13이다. [GDAL WMTS 드라이버](https://gdal.org/en/stable/drivers/raster/wmts.html)로 연결을 검사할 수 있다.
+[WMTS 연결 문서](https://shelter-atlas-jsb3182.web.app/data/WMTSCapabilities.xml)를 REST 방식 WMTS 클라이언트에서 연다. 레이어는 `atlas:network`, 좌표계는 EPSG:3857, 확대 단계는 3~13이다. [GDAL WMTS 드라이버](https://gdal.org/en/stable/drivers/raster/wmts.html)로 연결을 검사할 수 있다.
 
-    gdalinfo "WMTS:https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/WMTSCapabilities.xml,layer=atlas:network,tilematrix=10" -checksum
+    gdalinfo "WMTS:https://shelter-atlas-jsb3182.web.app/data/WMTSCapabilities.xml,layer=atlas:network,tilematrix=10" -checksum
 
 QGIS에서 XYZ Tiles 연결을 사용할 때는 아래 주소와 확대 범위를 지정하고 천안·아산으로 이동한다. 이 지역의 분석 범위에만 타일이 있다. 파랑은 도로망 근사, 주황은 직선거리 보정을 뜻한다.
 
-    https://jsb3182.github.io/gis3dproject_version2_nsu_graduation/data/network/{z}/{x}/{y}.png
+    https://shelter-atlas-jsb3182.web.app/data/network/{z}/{x}/{y}.png
 
-[Pages 워크플로](../.github/workflows/atlas-pages.yml)는 공개 격자, Python 생성 코드와 스타일, 의존성, 컨테이너 구성, WMTS 문서 생성 코드, 타일과 범위의 SHA-256 값을 `python/webgis/tiles.sha256`과 대조한다. 일치하면 기존 타일을 재사용한다. 값이 다르거나 수동으로 워크플로를 실행하면 공개 격자를 GeoPackage로 바꾸고 전용 GeoServer와 GeoWebCache를 띄운다. WMTS를 통해 PNG 111개를 생성하고 서버를 종료한다. 프론트 빌드는 분석 파일 해시, 타일 범위·형식을 검증해 연결 문서를 만든다. GitHub Pages에 게시한 결과는 작업 PC나 컨테이너가 꺼져도 이용할 수 있다. 동적 WMS·WFS 요청, 실시간 도형 편집과 GeoServer 관리 화면은 공개하지 않는다.
+[수동 검증 워크플로](../.github/workflows/atlas-pages.yml)는 공개 격자를 GeoPackage로 바꾸고 전용 GeoServer와 GeoWebCache를 실행한다. WMTS를 통해 PNG 111개를 생성하고 서버를 종료한다. 이 워크플로는 현재 비활성화되어 있다. [Firebase 직접 배포](../문서/WebGIS-배포-운영.md#고정-주소에-직접-배포하기)는 미리 생성해 둔 분석 파일 해시, 타일 범위·형식을 검사하고 WMTS 연결 문서를 만든다. 동적 WMS·WFS와 GeoServer 관리 화면을 제공하려면 별도 서버가 필요하다.
+
+[천안시 주제도 생성 절차](../문서/WebGIS-배포-운영.md#천안시-주제도)에 따라 브이월드 법정구역과 시설·격자를 연결한다. 집계 소속과 표시용 경계는 웹 배포본에만 포함한다.
 
 ## 독립 GeoServer 실행
 

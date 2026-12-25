@@ -22,7 +22,7 @@ opener = build_opener(NoRedirect)
 
 
 def read(path):
-    request = Request(base + path, headers={"Origin": "https://jsb3182.github.io"})
+    request = Request(base + path, headers={"Origin": "https://shelter-atlas-jsb3182.web.app"})
     with opener.open(request, timeout=20) as response:
         if response.headers.get("Access-Control-Allow-Origin") != "*":
             raise RuntimeError("Pages에서 공개 레이어를 읽을 수 없습니다.")

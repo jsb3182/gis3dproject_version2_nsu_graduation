@@ -6,12 +6,14 @@
 
 [기본 웹 주소](https://shelter-atlas-jsb3182.web.app/)는 Firebase Hosting에 직접 배포한다. 회원·게시판과 지도 API는 Supabase의 `shelter-atlas`에 연결한다. [직접 배포 절차](문서/WebGIS-배포-운영.md#고정-주소에-직접-배포하기)를 참고한다.
 
-[전국 대피소 검색](https://shelter-atlas-jsb3182.web.app/) · [지역 분석](https://shelter-atlas-jsb3182.web.app/#analysis) · [대피 시뮬레이션](https://shelter-atlas-jsb3182.web.app/#sim)
+[전국 대피소 검색](https://shelter-atlas-jsb3182.web.app/) · [지역 분석](https://shelter-atlas-jsb3182.web.app/#analysis) · [천안시 주제도](https://shelter-atlas-jsb3182.web.app/#themes) · [2D 주제도와 3D 건물](https://shelter-atlas-jsb3182.web.app/?view=split#themes) · [대피 시뮬레이션](https://shelter-atlas-jsb3182.web.app/#sim)
 
 [회원가입](https://shelter-atlas-jsb3182.web.app/#signup) · [로그인](https://shelter-atlas-jsb3182.web.app/#login) · [지역 게시판](https://shelter-atlas-jsb3182.web.app/#board)
 
 전국 등록 시설 17,290곳을 검색하고 천안시 동남구·서북구와 아산시 시설 인근에서 모의 배정 결과를 비교한다. 실제 개방 여부와 잔여 정원은 제공하지 않는다. 재난 시에는 관계기관의 최신 안내를 확인한다.
 
+- **주제도**에서 천안시 2개 구, 43개 읍면동, 148개 법정리와 31개 법정동의 통계와 미배정 히트맵을 확인한다. 구역을 누르고 **주변 건물 3D**를 선택하면 해당 위치로 이동한다. 3D 건물을 누르면 모형 높이와 등록 층수, 반경 500m 시설, 격자 모의 배정 결과를 볼 수 있다.
+- GitHub에는 소스와 검증 절차를 관리한다. Pages 자동 배포는 중지했다. 천안 경계 생성물은 [생성 절차](문서/WebGIS-배포-운영.md#천안시-주제도)를 따라 로컬에서 만들고 Firebase Hosting에만 게시한다.
 - [3D 지형과 건물](https://shelter-atlas-jsb3182.web.app/?view=3d#map)은 브이월드 3D 지도 API의 수치표고와 입체모형을 사용한다. 레이어에서 층수 기반 추정 모형으로 전환할 수 있다.
 - [2D·3D 도로 대피 모의실험](https://shelter-atlas-jsb3182.web.app/?view=split#sim)에서 500m 격자와 12주 시군구 유입·유출 지수에 따른 모의 인구를 배정한다. 청록색 실선은 표준노드링크 도로, 주황색 점선은 추정 연결 구간이다. 차량용 도로 자료여서 보행 안전과 실제 통행 가능 여부는 별도 확인이 필요하다.
 - [공개판 실행·검증·복구](문서/WebGIS-배포-운영.md) · [전처리와 GeoServer 레이어 갱신](python/README.md) · [초기 개편 계획](문서/WebGIS-개편-배포-계획안.md)
