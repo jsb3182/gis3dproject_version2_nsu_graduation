@@ -4,7 +4,7 @@
 
 ## 천안시 시간대별 유동인구
 
-[유동인구 지도](https://shelter-atlas-jsb3182.web.app/#hourly)에서 148개 법정리와 31개 법정동을 선택하고 최신 시간대별 집계를 API로 자동 조회한다. [Supabase 조회 API](https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly/status)는 격자 2,552개와 표준노드링크 경로 1,488개를 제공한다. 외부 유동인구 공급처는 연결 대기 중이다. 관측 자료를 확보하기 전까지는 격자 수를 표시한다. 관측 인원 없이 3D 도로를 미리 볼 수 있다. [실행·제공기관 요청 양식·API 갱신 방법](문서/WebGIS-시간대별-유동인구.md)을 참고한다.
+[유동인구 지도](https://shelter-atlas-jsb3182.web.app/#hourly)에서 148개 법정리와 31개 법정동을 선택하고 최신 시간대별 집계를 API로 자동 조회한다. [Supabase 조회 API](https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly/status)는 격자 2,552개와 표준노드링크 경로 1,488개를 제공한다. 원본 100m 격자 63,800개를 대조했으며 500m 격자마다 25개가 들어간다. 시간별 유동인구 공급처는 연결 대기 중이다. 관측 자료를 확보하기 전까지는 격자 수를 표시한다. 관측 인원 없이 3D 도로를 미리 볼 수 있다. [실행·제공기관 요청 양식·API 갱신 방법](문서/WebGIS-시간대별-유동인구.md)을 참고한다.
 
 ## 대피지도 공개판
 

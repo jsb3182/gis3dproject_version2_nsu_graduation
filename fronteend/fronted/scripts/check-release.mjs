@@ -71,5 +71,8 @@ const [grid,roads,snapshot] = await Promise.all(
 const catalog = prepareHourly(grid,roads,sites)
 validateSnapshot(snapshot,catalog)
 assert.notEqual(snapshot.state,'unavailable')
+assert.equal(snapshot.subgrid?.count,catalog.codes.size*25)
+assert.ok(!Object.hasOwn(grid,'subcells'))
+console.log('100m 원본과 대조한 하위 격자',snapshot.subgrid.count,'개, 관측 시각',snapshot.stamps.length,'개')
 assert.equal(catalog.codes.size,snapshot.coverage.reduce((sum,r)=>sum+r.grids,0))
 console.log('유동인구',catalog.rows.length,'개 구역,',catalog.codes.size,'개 격자, 공급 상태',snapshot.state)

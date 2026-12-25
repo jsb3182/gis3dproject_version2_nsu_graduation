@@ -175,3 +175,28 @@ test('경로 좌표나 격자 코드가 잘못되면 임의로 연결하지 않�
     assert.equal(h.result,null)
   }
 })
+
+test('원본 격자 수는 선택 범위에 맞추고 인구가 없으면 인원 배정은 비운다',async()=>{
+  const {a,data}=fixture()
+  const subgrid={size:100,perCell:25,count:75}
+  data.latest={...snapshot(),subgrid,sourceSize:null,unit:null,incomplete:0}
+  const h=useHourly(a,async name=>data[name])
+  await h.load()
+  assert.equal(h.subcellCount,75)
+  assert.equal(h.result,null)
+  assert.equal(h.fineSource,false)
+  h.gu='34011'
+  assert.equal(h.subcellCount,50)
+  h.selected='4413112301'
+  assert.equal(h.subcellCount,25)
+  data.latest={...snapshot({[date+'T09']:{[x]:7}}),sourceSize:100,subgrid,incomplete:2}
+  await h.refresh()
+  assert.equal(h.fineSource,true)
+  assert.equal(h.incomplete,2)
+  assert.equal(h.result.total,7)
+  data.latest.subgrid={...subgrid,count:74}
+  await h.refresh()
+  assert.equal(h.state,'unavailable')
+  assert.equal(h.subcellCount,null)
+  assert.equal(h.result,null)
+})

@@ -111,10 +111,19 @@ function download() {
         <h2 v-else-if="h.state==='unconfigured'">유동인구 제공 API 연결 대기</h2>
         <h2 v-else-if="h.state==='unavailable'">{{h.error || '제공처의 집계를 확인할 수 없습니다'}}</h2>
         <h2 v-else>현재 제공되는 관측값이 없습니다</h2>
-        <p>지도 색은 리·동별 500m 격자 수입니다. 시간대별 인구가 제공되면 자동으로 반영됩니다.</p>
-        <a v-if="h.state==='unconfigured'" href="https://alldam.chungnam.go.kr/bigdata/collect/view.chungnam?menuCd=DOM_000000201002003000&amp;dataGubun=PRV&amp;apiIdx=3124" target="_blank" rel="noopener">충남 올담의 공개 범위 확인</a>
+        <p>지도 색은 리·동별 500m 격자 수를 나타냅니다. 인구 히트맵과 대피 인원은 시간별 관측값이 있을 때 표시합니다.</p>
+        <details v-if="h.state==='unconfigured'">
+          <summary>어떤 자료가 필요한가요?</summary>
+          <p>격자 파일에는 구역 코드와 경계만 있습니다. 천안시의 날짜·시간별 유동인구와 100m 또는 500m 격자 코드가 함께 필요합니다. 시군구의 주간 이동 건수는 사용하지 않습니다.</p>
+          <a href="https://alldam.chungnam.go.kr/bigdata/collect/view.chungnam?menuCd=DOM_000000201002003000&amp;dataGubun=PRV&amp;apiIdx=3124" target="_blank" rel="noopener">충남 올담 제공 범위</a>
+          <a href="https://www.cheonan.go.kr/bbs/BBSMSTR_000000000065/list.do" target="_blank" rel="noopener">천안시 공공데이터 요청</a>
+        </details>
       </section>
 
+      <p v-if="h.fineSource" class="quality" role="status">
+        100m 격자 25개가 모두 관측된 경우만 500m 단위로 합산합니다.
+        <span v-if="h.incomplete">이번 조회에서 누락으로 제외한 격자·시각 조합은 천안시 전체 {{num(h.incomplete)}}건입니다.</span>
+      </p>
       <section v-if="h.counts && h.areaOnly" class="scope-stats" aria-live="polite">
         <div class="metric-top"><b>{{h.scope}} · {{h.hour}}시</b><span>관측 {{current.n}} / {{h.frame.length}}개 구역</span></div>
         <div class="stat-focus"><strong>{{current.total==null ? '미관측' : num(current.total)+'명'}}</strong><span>리·동 합계</span></div>
@@ -147,6 +156,7 @@ function download() {
           <div>500m 격자<strong>{{num(h.points.length)}}<small>개</small></strong></div>
           <div>대피소 연결 격자<strong>{{num(h.connected)}}<small>개</small></strong></div>
         </div>
+        <p v-if="h.subcellCount" class="grid-proof">100m 원본 격자 <strong>{{num(h.subcellCount)}}개</strong>와 대조 완료</p>
         <p v-if="!h.points.length">구역 안에 500m 격자 중심점이 없습니다.</p>
         <p v-else>격자 중심에서 같은 구의 대피시설까지 시속 5km로 20분 안에 도달할 수 있는 경로를 집계합니다.</p>
         <template v-if="h.example">
@@ -196,7 +206,11 @@ function download() {
 .sync{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:13px 0 6px;color:var(--muted);font-size:12px}
 .sync button{font-size:13px;min-height:34px;color:var(--blue)}
 .sync button:disabled{color:var(--muted)}
-.no-hours a{display:inline-block;font-size:12px;margin-top:7px}
+.no-hours summary{font-size:13px;color:var(--blue);cursor:pointer;margin-top:8px;font-weight:600}
+.no-hours a{display:inline-block;font-size:12px;margin:8px 12px 0 0}
+.hourly .grid-proof{font-size:12px}
+.grid-proof strong{color:#006c71}
+.hourly .quality{padding:10px 12px;background:#f1f6fa;border-radius:8px}
 .links,.model{margin-top:20px;padding-top:19px;border-top:1px solid var(--line)}
 .figures{display:flex;margin:12px 0 8px;padding:12px 0;background:#f1f6fa;color:#435772;border-radius:10px;font-size:12px}
 .figures div{flex:1;padding:0 16px}

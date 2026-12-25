@@ -9,6 +9,12 @@ const validDate = s => /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(s) &&
 export function validateSnapshot(info,catalog) {
   if (info?.version!==1 || info.timezone!=='Asia/Seoul' || !Array.isArray(info.stamps) ||
       !info.hours || !['available','empty','unavailable','unconfigured'].includes(info.state)) throw Error('자료 형식 오류')
+  if (info.subgrid && (info.subgrid.size!==100 || info.subgrid.perCell!==25 ||
+      info.subgrid.count!==catalog.codes.size*25)) throw Error('원본 격자 수 불일치')
+  if (info.sourceSize!=null && (info.unit!=='grid' || ![100,500].includes(info.sourceSize) ||
+      (info.sourceSize===100 && !info.subgrid))) throw Error('잘못된 원본 해상도')
+  if (info.incomplete!=null && (!Number.isSafeInteger(info.incomplete) || info.incomplete<0 ||
+      (info.incomplete>0 && info.sourceSize!==100))) throw Error('하위 격자 누락 건수 오류')
   const stamps=Object.keys(info.hours).sort()
   if (JSON.stringify(stamps)!==JSON.stringify(info.stamps) || (info.state==='available')!==!!stamps.length) {
     throw Error('제공 시각 불일치')

@@ -79,6 +79,9 @@ export function useHourly(a,request=read) {
     const observed=new Set(Object.values(day.value).flatMap(counts=>Object.keys(counts)))
     return points.value.filter(p=>observed.has(p.code))
   })
+  const subcellCount=computed(()=>manifest.value?.subgrid ? points.value.length*manifest.value.subgrid.perCell : null)
+  const fineSource=computed(()=>manifest.value?.sourceSize===100)
+  const incomplete=computed(()=>manifest.value?.incomplete || 0)
   const series=computed(()=>clockHours.map(time=>{
     const counts=day.value[time]
     return {time,available:!!counts,...countScope(areaOnly.value ? frameRows.value : points.value,counts || {})}
@@ -102,6 +105,6 @@ export function useHourly(a,request=read) {
   watch([gu,selected,hour],()=>{preview.value=false})
   return proxyRefs({status,load,districts,gu,rows,list,selected,current,scope,frame:frameRows,
     points,observedPoints,connected,layer,metric,sites,dates,date,day,hour,series,selectDate,counts,source,
-    reading,error,refresh,state,checkedAt,areaOnly,result,cells,
+    reading,error,refresh,state,checkedAt,areaOnly,subcellCount,fineSource,incomplete,result,cells,
     tracks,movements,example,preview})
 }
