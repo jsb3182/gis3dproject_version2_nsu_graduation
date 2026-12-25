@@ -32,3 +32,8 @@ entrypoint = "./functions/atlas-vworld3d/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/atlas-boundaries/index.ts"
+
+[functions.atlas-hourly]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/atlas-hourly/index.ts"

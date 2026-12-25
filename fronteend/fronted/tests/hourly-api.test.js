@@ -1,0 +1,45 @@
+import {localMaps} from '../../../supabase/functions/atlas-hourly/maps.mjs'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {hourlyAPI} from '../../../supabase/functions/atlas-hourly/api.mjs'
+
+const grid={size:500,codes:{a:['X','Y']},regions:{a:{rows:[{code:'44131',name:'동남구'}]}}}
+const roads={regions:{a:[[1,2,[]],[3,4,[['station',100,[]]]]]}}
+const serve=(hours={})=>hourlyAPI(grid,roads,{timezone:'Asia/Seoul',source:null,hours})
+const req=(p,method='GET',origin='http://127.0.0.1:5173')=>
+  new Request('https://test.invalid/functions/v1/atlas-hourly/'+p,{method,headers:{origin}})
+
+test('공개 관측 자료가 없을 때 시간별 0명이나 임의 인원을 반환하지 않는다',async()=>{
+  const api=serve()
+  const info=await api(req('status')).json()
+  assert.equal(info.status,'no_observations')
+  assert.deepEqual(info.stamps,[])
+  assert.equal(info.coverage[0].grids,2)
+  assert.equal(info.coverage[0].connected,1)
+  assert.equal(api(req('hours/2025-01-01/09')).status,404)
+  assert.deepEqual(await api(req('grid')).json(),grid)
+  assert.deepEqual(await api(req('roads?forceFunctionRegion=ap-northeast-2')).json(),roads)
+})
+
+test('정확한 시각만 조회하고 쓰기·추가 쿼리·허용하지 않은 출처를 거부한다',async()=>{
+  const api=serve({'2025-01-01T09':{X:0}})
+  const response=api(req('hours/2025-01-01/09'))
+  assert.deepEqual((await response.json()).counts,{X:0})
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'),'http://127.0.0.1:5173')
+  assert.equal(api(req('grid','POST')).status,405)
+  assert.equal(api(req('grid','OPTIONS')).status,204)
+  assert.equal(api(req('grid','GET','https://other.example')).status,403)
+  assert.equal(api(req('hours/2025-01-01/24')).status,404)
+  assert.equal(api(req('grid?url=x')).status,400)
+})
+
+test('로컬 지도는 허용된 출처와 기존 지도별 경로 검사만 통과한다', async()=>{
+  const maps=localMaps(undefined,undefined)
+  assert.equal(maps(req('grid')),null)
+  assert.equal(maps(req('atlas-vworld/Base/10/873/398','GET','https://other.example')).status,403)
+  assert.equal((await maps(req('atlas-vworld3d/bootstrap','OPTIONS'))).status,204)
+  assert.equal((await maps(req('atlas-vworld3d/bootstrap','POST'))).status,405)
+  assert.equal((await maps(req('atlas-vworld3d/bootstrap?x=1'))).status,400)
+  assert.equal((await maps(req('atlas-vworld3d/bootstrap'))).status,503)
+  assert.equal((await maps(req('atlas-buildings/16/55913/25549','OPTIONS'))).status,204)
+})

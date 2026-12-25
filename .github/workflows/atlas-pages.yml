@@ -26,6 +26,7 @@ jobs:
             supabase/functions/atlas-vworld
             supabase/functions/atlas-buildings
             supabase/functions/atlas-boundaries
+            supabase/functions/atlas-hourly
             supabase/functions/atlas-vworld3d
             python
             backend/atlas-geoserver
