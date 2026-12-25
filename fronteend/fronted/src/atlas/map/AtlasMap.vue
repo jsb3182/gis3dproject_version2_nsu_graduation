@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import OlMap from 'ol/Map.js'
 import View from 'ol/View.js'
 import TileLayer from 'ol/layer/Tile.js'
@@ -23,9 +23,9 @@ import { buildingLoader, sameView } from './buildings.js'
 import { VWorldBounds } from './basemap.js'
 
 const props = defineProps({
-  shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, movements:Array, tracks:Array,
+  shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, globeImagery:Array, movements:Array, tracks:Array,
   districts:Object,districtCode:String,
-  nativeUrl:String, useNative:Boolean, buildingUrl: String, showBuildings: Boolean, activeBuilding: String,
+  nativeUrl:String, useNative:Boolean, buildingUrl: String, showBuildings: Boolean, activeBuilding: Object,
   userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean, showNetwork: Boolean
 })
 const emit = defineEmits(['district','select', 'view', 'error', 'stack', 'cell', 'building', 'buildingState', 'nativeState', 'networkError', 'imageryError'])
@@ -141,40 +141,37 @@ function markerStyle(feature) {
   return style
 }
 const shades = GRID_COLORS.map(c => new Style({fill: fill(c + '80'), stroke: stroke('#ffffffaa', 1)}))
-const highlighted = new Style({fill:fill('#ff9429bf'), stroke:stroke('#ac4c00',2), zIndex:1})
-const normal = new Style({fill:fill('#406e993b'), stroke:stroke('#3e6385ae',1)})
-const distant = new Style({fill:fill('#406e991a')})
-const footprints = new VectorLayer({
-  zIndex:1.1,source:new VectorSource({wrapX:false}),
-  style:(feature,resolution) => feature.get('building').id === props.activeBuilding
-    ? highlighted : resolution > 4 ? distant : normal
-})
-let buildings = []
-function drawFootprints() {
-  const source = footprints.getSource()
-  source.clear(true)
-  if (props.mode === '3d') return
-  source.addFeatures(buildings.map(building => new Feature({
-    building, geometry:new MultiPolygon(building.polygons).transform('EPSG:4326','EPSG:3857')
-  })))
-}
+let buildings = [], selectionRequest
 const loader = buildingLoader(props.buildingUrl, (state,items) => {
   buildings = items
-  drawFootprints()
-  scene?.buildings.draw(props.useNative ? [] : items,props.activeBuilding)
+  scene?.buildings.draw(props.useNative ? [] : items,props.activeBuilding?.id)
   syncSelected()
   emit('buildingState',{state,count:items.length})
 })
 function syncSelected() {
-  scene?.highlight(props.useNative && buildings.find(item=>item.id === props.activeBuilding))
+  scene?.highlight(props.useNative && props.activeBuilding)
 }
-function pickFootprint(lon,lat) {
-  const match = buildings.find(b=>new MultiPolygon(b.polygons).intersectsCoordinate([lon,lat]))
-  if (match) emit('building',match)
-  else emit('select',null)
+// 네이티브 3D 타일과 도로명주소 외곽선은 갱신 시점이 달라 가까운 다른 건물로 대체하지 않는다.
+async function pickFootprint(lon,lat,modelHeight) {
+  if (!props.showBuildings || !props.useNative) return
+  selectionRequest?.abort()
+  const controller=selectionRequest=new AbortController()
+  const hit={lon,lat,modelHeight,polygons:[],pending:true}
+  emit('building',hit)
+  await nextTick()
+  try {
+    const items=await loader.at(lon,lat,controller.signal)
+    const matches=items.filter(b=>new MultiPolygon(b.polygons).intersectsCoordinate([lon,lat]))
+    const match=matches.length===1 ? matches[0] : null
+    if (!disposed && !controller.signal.aborted && props.activeBuilding===hit)
+      emit('building',{...hit,...match,pending:false,ambiguous:matches.length>1})
+  } catch {
+    if (!disposed && !controller.signal.aborted && props.activeBuilding===hit)
+      emit('building',{...hit,pending:false,failed:true})
+  }
 }
 function updateBuildings(retry = false) {
-  loader.update(last,props.showBuildings && !!props.buildingUrl,retry)
+  loader.update(last,!props.useNative && props.showBuildings && !!props.buildingUrl,retry)
 }
 const roadStyle = [new Style({stroke:stroke('#ffffffc7',5)}), new Style({stroke:stroke('#006e79',2.6)})]
 const accessStyle = new Style({stroke:new Stroke({color:'#c05310',width:2.3,lineDash:[5,5]})})
@@ -288,7 +285,6 @@ async function switchMode() {
     updateGrid()
     updatePaths()
     updateMovements()
-    drawFootprints()
   }
   if (props.mode === '2d') {
     busy.value = false
@@ -306,12 +302,12 @@ async function switchMode() {
     const {createGlobe} = await import('./globe.js')
     if (disposed || attempt !== revision) return
     const next = await createGlobe(globe.value, fromGlobe, choose, cell => emit('cell', cell),
-      building => emit('building',building), networkFailure, () => emit('imageryError'), wms,
+      building => emit('building',building), networkFailure, () => emit('imageryError','3d'), wms,
       props.nativeUrl, state => emit('nativeState',state), pickFootprint)
     if (disposed || attempt !== revision) { next.destroy(); return }
     scene = next
     scene.go(last)
-    if (!props.useNative) scene.buildings.draw(buildings,props.activeBuilding)
+    if (!props.useNative) scene.buildings.draw(buildings,props.activeBuilding?.id)
     syncSelected()
     refresh3D()
   } catch {
@@ -324,7 +320,7 @@ async function switchMode() {
 onMounted(() => {
   updateImagery()
   map = new OlMap({target: planar.value, controls: [], view,
-    layers: [background, ...imageryLayers, network, grid, footprints, paths, traffic, pins, selection, locate]})
+    layers: [background, ...imageryLayers, network, grid, paths, traffic, pins, selection, locate]})
   showDistricts()
   map.on('change:size', updateBackground)
   map.on('moveend', () => {
@@ -343,7 +339,6 @@ onMounted(() => {
     const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter:layer => layer !== traffic && layer !== paths && (!districtMap || districtMap.canPick(layer))})
     if (f?.get('points')) choose(f.get('points'))
     else if (f?.get('area')) emit('district',f.get('area').code)
-    else if (f?.get('building')) emit('building',f.get('building'))
     else if (f?.get('cell')) emit('cell', f.get('cell'))
     else emit('select', null)
   })
@@ -360,15 +355,17 @@ watch(() => props.focus, pos => go(pos))
 watch(() => props.mode, switchMode, {flush:'post'})
 watch(() => props.showBuildings, () => { updateBuildings(); refresh3D() })
 watch(() => props.useNative, enabled => {
-  scene?.buildings.draw(enabled ? [] : buildings,props.activeBuilding)
+  updateBuildings()
+  scene?.buildings.draw(enabled ? [] : buildings,props.activeBuilding?.id)
   syncSelected()
   refresh3D()
 })
-watch(() => props.activeBuilding, id => {
-  footprints.changed()
+watch(() => props.activeBuilding, building => {
+  if (!building) selectionRequest?.abort()
   syncSelected()
-  scene?.buildings.select(id)
+  scene?.buildings.select(building?.id)
 })
+watch(() => props.globeImagery,refresh3D)
 watch([() => props.imagery,() => props.mode !== '3d'], updateImagery)
 watch(() => [props.shelters, props.selectedId, props.closedIds], updatePins)
 watch(() => [props.showGrid, props.cells], updateGrid)
@@ -386,6 +383,7 @@ watch(() => props.showShelters, visible => {
 }, {immediate: true})
 onBeforeUnmount(() => {
   disposed = true
+  selectionRequest?.abort()
   loader.cancel()
   revision++
   scene?.destroy()
@@ -420,7 +418,7 @@ defineExpose({
     {{ busy ? '3D 지도를 불러오는 중…' : '배경지도를 불러오지 못했습니다. 시설 목록은 계속 이용할 수 있습니다.' }}
   </div>
   <div class="map-credit">
-    <a v-if="imagery.length || showBuildings" href="https://www.vworld.kr/" target="_blank" rel="noopener">© 국토교통부 브이월드</a>
+    <a v-if="(mode!=='3d' && imagery.length) || (mode!=='2d' && globeImagery.length) || showBuildings || districts" href="https://www.vworld.kr/" target="_blank" rel="noopener">© 국토교통부 브이월드</a>
     <a v-if="!imagery.length || outside || mode !== '2d'" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
   </div>
 </template>

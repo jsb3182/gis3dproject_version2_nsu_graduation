@@ -105,7 +105,6 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
   // 격자는 시각별로 갱신하고, 대피소는 카메라와 시설 조건이 바뀔 때만 다시 묶는다.
   const trails = []
   const travellers = scene.primitives.add(new C.PointPrimitiveCollection())
-  const poles = scene.primitives.add(new C.PolylineCollection())
   const points = scene.primitives.add(new C.PointPrimitiveCollection())
   const labels = scene.primitives.add(new C.LabelCollection())
   let previousMovements,previousTracks
@@ -176,7 +175,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     pending = null
     if (!lastView || !input) return
     const {showGrid, cells, shelters, selectedId, closedIds, showShelters, userLocation} = input
-    setImagery(input.imagery)
+    setImagery(input.globeImagery)
     network.show = input.showNetwork && !live
     if (remote) remote.show = input.showNetwork && live
     native.update(!!endpoint && input.useNative,input.showBuildings && lastView.zoom >= 14)
@@ -193,7 +192,6 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     previousPins = signature
     points.removeAll()
     labels.removeAll()
-    poles.removeAll()
     const step = 360 * 42 / (256 * 2 ** lastView.zoom)
     const latStep = step * Math.cos(lastView.lat * Math.PI / 180)
     const radius = Math.hypot(element.clientWidth, element.clientHeight) * step / 24
@@ -209,17 +207,14 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
       const s = group[0], selected = s.id === selectedId
       const multi = group.length > 1
       const c = color(s.virtual ? '#ae5700' : closed.has(s.id) ? '#6b7280' : selected ? '#09234a' : '#1855d8')
-      const height = multi || !s.capacity ? 0 : Math.min(320, Math.sqrt(s.capacity) * 2.5)
       const id = {group}
-      const top = {id, position: point(s.lon, s.lat, height || 1), disableDepthTestDistance: Infinity}
+      const top = {id, position: point(s.lon, s.lat, 2), disableDepthTestDistance: Infinity}
       if (!multi) points.add({...top, pixelSize: selected ? 22 : 14,
         color: c, outlineColor: C.Color.WHITE, outlineWidth: 2.5})
       if (multi || selected) labels.add({...top, text: multi ? String(group.length) : s.name,
         font: 'bold 14px sans-serif', showBackground: true, backgroundColor: c,
         backgroundPadding: new C.Cartesian2(8, 6), horizontalOrigin: C.HorizontalOrigin.CENTER,
         pixelOffset: new C.Cartesian2(0, multi ? 0 : -30)})
-      if (height) poles.add({id, positions: [point(s.lon, s.lat), top.position], width: selected ? 10 : 6,
-        material: C.Material.fromType('Color', {color: c.withAlpha(0.82)})})
     }
     if (userLocation) points.add({position: point(userLocation.lon, userLocation.lat, 1),
       disableDepthTestDistance: Infinity, pixelSize: 19, color: color('#00a7aa'), outlineColor: C.Color.WHITE, outlineWidth: 3})
@@ -287,10 +282,22 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     if (target?.group) onSelect(target.group)
     else if (target?.building) onBuilding(target.building)
     else if (native.owns(picked)) {
-      const hit = scene.pickPositionSupported && scene.pickPosition(e.position)
+      const ray=camera.getPickRay(e.position)
+      const hit = (scene.pickPositionSupported && scene.pickPosition(e.position)) ||
+        (ray && scene.globe.pick(ray,scene))
       if (hit) {
         const location = C.Cartographic.fromCartesian(hit)
-        onFootprint(C.Math.toDegrees(location.longitude),C.Math.toDegrees(location.latitude))
+        // 화면에서 누른 벽면 높이를 건물 높이로 오인하지 않도록 같은 경위도의 모형 표면을 따로 잰다.
+        let modelHeight=null
+        if (scene.sampleHeightSupported) {
+          try {
+            const ground=scene.globe.getHeight(location)
+            const surface=scene.sampleHeight(location,overlay,.4)
+            const height=surface-ground
+            if (Number.isFinite(height) && height>1.5 && height<650) modelHeight=Math.round(height*10)/10
+          } catch { /* 깊이 텍스처가 없는 기기는 층수 기반 추정만 제공한다. */ }
+        }
+        onFootprint(C.Math.toDegrees(location.longitude),C.Math.toDegrees(location.latitude),modelHeight)
       }
     } else {
       const ray = camera.getPickRay(e.position)

@@ -17,6 +17,7 @@ import SearchPanel from './SearchPanel.vue'
 import Community from './Community.vue'
 import { communityMode } from '../api/community.js'
 
+const BuildingPanel = defineAsyncComponent(() => import('./BuildingPanel.vue'))
 const DistrictPanel = defineAsyncComponent(() => import('./DistrictPanel.vue'))
 const ResearchPanel = defineAsyncComponent(() => import('./ResearchPanel.vue'))
 const community = ref(), member = shallowRef(null)
@@ -30,11 +31,14 @@ const nativeState = ref({terrain:'loading',model:'loading'})
 const buildingUrl = buildingEndpoint(tileEndpoint)
 const viewParam = new URLSearchParams(location.search).get('view')
 const directView = ['','#map','#sim','#analysis','#themes'].includes(location.hash) && ['3d','split'].includes(viewParam)
-const basemap = ref(tileEndpoint ? (directView ? 'aerial' : 'street') : 'osm')
+const basemap = ref(tileEndpoint ? (directView && location.hash!=='#themes' ? 'aerial' : 'street') : 'osm')
+const globeBasemap=ref(tileEndpoint ? 'aerial' : 'osm')
+const globeImagery=computed(()=>mapSources(globeBasemap.value,tileEndpoint))
 const imagery = computed(() => mapSources(basemap.value, tileEndpoint))
-function fallbackMap() {
-  if (basemap.value === 'osm') return
-  basemap.value = 'osm'
+function fallbackMap(mode) {
+  const source=mode==='3d' ? globeBasemap : basemap
+  if (source.value === 'osm') return
+  source.value = 'osm'
   notify('브이월드 연결이 지연돼 OpenStreetMap으로 전환했습니다. 레이어에서 다시 선택할 수 있습니다.')
 }
 const provider = communityMode({
@@ -60,7 +64,7 @@ const building = shallowRef(null), buildingState = ref({state:'off',count:0})
 const hasGlobe = computed(() => a.mode !== '2d')
 const buildingChoice = ref(null)
 const showBuildings = computed({
-  get:() => !!buildingUrl && (buildingChoice.value ?? hasGlobe.value),
+  get:() => !!buildingUrl && hasGlobe.value && (buildingChoice.value ?? true),
   set:value => { buildingChoice.value = value }
 })
 const sourceLabel = computed(() => {
@@ -111,7 +115,16 @@ function showBuilding(value) {
   dismiss()
   showBuildings.value = true
   building.value = value
+  if (a.area) d.load()
   open.value = false
+}
+function nearestSite(site) {
+  // 전국 목록에서 가장 가까운 시설을 선택할 수 있도록 필요한 경우에만 탐색으로 이동한다.
+  if (!a.visible.includes(site) || (thematic.value && !d.sites.includes(site))) {
+    chooseTab('map',true,false)
+    a.resetSearch()
+  }
+  pick(site)
 }
 function nearby() {
   const {lon,lat} = a.selected || (building.value && buildingCenter(building.value)) || a.view
@@ -161,6 +174,7 @@ function inspectDistrict(row) {
   open.value=false
 }
 watch(()=>[d.status,d.gu,d.town,d.level],()=>{if (thematic.value) nextTick(fitDistrict)})
+watch(()=>a.area,area=>{if(area && (thematic.value || building.value)) d.load()})
 function chooseTab(id, update = true, fitArea = true) {
   if (!tabs.some(t => t.id === id)) id = 'map'
   if (update && location.hash !== '#' + id) history.pushState(null, '', '#' + id)
@@ -243,6 +257,7 @@ function keyboard(e) {
     else open.value = false
   }
 }
+watch(useNative,()=>{building.value=null})
 watch(showBuildings, enabled => { if (!enabled) building.value = null })
 watch(() => a.playing, active => {
   clearInterval(playTimer)
@@ -273,7 +288,6 @@ onMounted(async () => {
   window.addEventListener('popstate', restoreTab)
   window.addEventListener('keydown', keyboard)
   await a.load()
-  if (thematic.value && a.area) d.load()
   if (location.hash && !(directView && location.hash === '#map')) restoreTab()
   if (directView && a.tab === 'sim' && a.result) {
     await nextTick()
@@ -329,9 +343,9 @@ onUnmounted(() => {
         <AtlasMap ref="map" :shelters="thematic ? d.sites : a.visible" :districts="thematic ? d.layer : null" :district-code="d.selected" @district="selectDistrict" :mode="a.mode" :selected-id="a.selectedId" :focus="a.focus"
           :user-location="a.location" :cells="a.cells" :closed-ids="a.closed" :show-grid="a.gridVisible"
           :show-network="network" @network-error="disableNetwork"
-          :imagery="imagery" @imagery-error="fallbackMap"
+          :imagery="imagery" :globe-imagery="globeImagery" @imagery-error="fallbackMap"
           :native-url="nativeUrl" :use-native="useNative" @native-state="nativeState = $event"
-          :building-url="buildingUrl" :show-buildings="showBuildings" :active-building="building?.id"
+          :building-url="buildingUrl" :show-buildings="showBuildings" :active-building="building"
           @building="showBuilding" @building-state="buildingState = $event"
           :movements="a.movements" :tracks="a.tracks"
           :show-shelters="a.pinsVisible" @view="a.view = $event" @select="onPin" @stack="showStack" @cell="showCell"
@@ -345,8 +359,15 @@ onUnmounted(() => {
           <button class="layers-btn floating" aria-label="레이어" @click.stop="layers = !layers" :aria-expanded="layers"><Layers/>레이어</button>
           <div v-if="layers" class="layer-panel floating" @click.stop>
             <template v-if="tileEndpoint">
-              <label class="map-select">배경지도
+              <label v-if="a.mode!=='3d'" class="map-select">2D 배경지도
                 <select v-model="basemap">
+                  <option v-for="(option,key) in baseMaps" :key="key" :value="key">
+                    {{ key === 'osm' ? option.name : '브이월드 ' + option.name }}
+                  </option>
+                </select>
+              </label>
+              <label v-if="hasGlobe" class="map-select">3D 배경지도
+                <select v-model="globeBasemap">
                   <option v-for="(option,key) in baseMaps" :key="key" :value="key">
                     {{ key === 'osm' ? option.name : '브이월드 ' + option.name }}
                   </option>
@@ -354,7 +375,7 @@ onUnmounted(() => {
               </label>
             </template>
             <label class="switch-label"><input type="checkbox" v-model="a.pinsVisible">대피소 위치</label>
-            <label v-if="buildingUrl" class="switch-label"><input type="checkbox" v-model="showBuildings">브이월드 건물</label>
+            <label v-if="buildingUrl && hasGlobe" class="switch-label"><input type="checkbox" v-model="showBuildings">브이월드 건물</label>
             <label v-if="hasGlobe && nativeUrl" class="switch-label"><input type="checkbox" v-model="useNative">브이월드 3D 지형·모형</label>
             <small v-if="hasGlobe && nativeUrl && !useNative">평면에 지상 층수로 추정한 건물을 표시합니다.</small>
             <div v-if="hasGlobe" class="tilt-options">
@@ -403,7 +424,7 @@ onUnmounted(() => {
               <span><Users/>{{a.selected.capacity ? '정원 ' + num(a.selected.capacity) + '명' : '정원 미확인'}}</span>
               <span v-if="a.location" class="distance"><MapPin/>직선 {{km(distance(a.location,a.selected))}}</span>
             </div>
-            <div v-if="!isMap && a.result" class="allocation">
+            <div v-if="!isMap && !thematic && a.result" class="allocation">
               {{a.closed.includes(a.selected.id) ? '폐쇄를 가정한 시설' : '예상 배정 ' + num((a.tab === 'sim' ? a.result : a.reference).occupancy.get(a.selected.id) || 0) + '명'}}
             </div>
             <div v-if="!a.selected.virtual" class="action-row">
@@ -413,18 +434,7 @@ onUnmounted(() => {
             </div>
             <small v-if="!a.selected.virtual">등록 정원은 실시간 잔여 인원이 아닙니다.</small>
           </template>
-          <template v-else-if="building">
-            <h2><Building2 :size="17"/>{{building.name || '브이월드 건물'}}</h2>
-            <div v-if="building.floors" class="attributes">
-              지상 {{building.floors}}층
-              <span v-if="hasGlobe && useNative">도로명주소 건물 자료</span>
-              <span v-else>추정 높이 {{building.floors * METERS_PER_FLOOR}}m (층당 {{METERS_PER_FLOOR}}m)</span>
-            </div>
-            <div v-else class="attributes">도로명주소 자료에 층수 미상</div>
-            <button class="center-building" @click="nearby">
-              <Crosshair :size="15"/>{{hasGlobe ? '건물 중심으로 이동' : '선택 건물 3D로 보기'}}
-            </button>
-          </template>
+          <BuildingPanel v-else-if="building" :building="building" :rows="d.rows" @center="nearby" @site="nearestSite"/>
           <template v-else-if="cell">
             <div class="eyebrow">500m 격자 · 모의 인구</div>
             <h2>{{a.tab === 'sim' ? a.minute : a.config.minutes}}분 경과</h2>
@@ -467,7 +477,7 @@ onUnmounted(() => {
           <button v-if="hasGlobe && useNative && ['error','partial','empty'].includes(nativeState.model)" @click="useNative = false">추정 모형 보기</button>
           <button v-if="showBuildings && ['error','partial'].includes(buildingState.state)" @click="map.retryBuildings()">다시 조회</button>
           <span v-if="hasGlobe && !useNative && showBuildings && buildingState.count">건물 층당 {{METERS_PER_FLOOR}}m 추정</span>
-          <span v-if="hasGlobe && a.pinsVisible">기둥은 시설 정원</span>
+          <span v-if="showBuildings && a.view.zoom>=14 && !building">건물을 눌러 분석</span>
         </div>
         <div v-if="a.tab === 'sim' && a.result" class="timeline floating">
           <button class="play" @click="togglePlay" :aria-label="a.playing ? '일시 정지' : '재생'"><component :is="a.playing ? Pause : Play" :size="18" fill="currentColor"/></button>
@@ -498,13 +508,14 @@ onUnmounted(() => {
         <p>내 위치 버튼을 누르면 브라우저에서 직선거리를 계산합니다. 위치 좌표를 별도로 저장하지 않습니다. 배경지도를 불러올 때 지도 범위의 타일 번호를 OpenStreetMap 또는 Supabase를 거쳐 브이월드에 전달합니다. 3D 입체모형은 브이월드에서 직접 가져옵니다.</p>
         <h3>2D와 3D 함께 보기</h3>
         <p>2D+3D를 누르면 두 지도의 중심과 확대 단계가 연결됩니다. 대피소와 모의 인구, 이동 그룹은 한 번에 조절할 수 있습니다. 회전은 3D에만 적용되며 레이어에서 보는 각도를 바꿀 수 있습니다.</p>
-        <p v-if="buildingUrl">건물 확대를 누르면 선택한 시설 또는 지도 중심 주변을 확대합니다. 브이월드 3D 지도 API의 표고와 입체모형을 불러옵니다. 지역에 따라 건물의 세부 수준이 다르고 2D 도로명주소 외곽선과 다를 수 있습니다. 레이어에서 3D 지형·모형을 끄면 층당 {{METERS_PER_FLOOR}}m를 적용한 추정 모형으로 전환합니다. 고도와 건물은 배정 계산에서 제외됩니다.</p>
+        <p>천안시 주제도는 <a href="https://www.data.go.kr/data/15059008/openapi.do" target="_blank" rel="noopener">국토교통부 브이월드 법정구역 경계</a>를 사용합니다. 148개 리와 리가 없는 31개 동을 함께 표시합니다. 격자 중심이 구 경계 밖에 있는 15개는 주제도에서 제외합니다. 정원과 시설 수는 시설 위치 기준이며 배정 인원은 출발 격자 기준입니다. 평균 시간은 배정 인원으로 가중합니다.</p>
+        <p v-if="buildingUrl">건물 확대를 누르면 선택한 시설 또는 지도 중심 주변을 확대합니다. 브이월드 3D 지도 API의 표고와 입체모형을 불러옵니다. 지역에 따라 건물의 세부 수준이 다르고 2D 도로명주소 외곽선과 다를 수 있습니다. 레이어에서 3D 지형·모형을 끄면 층당 {{METERS_PER_FLOOR}}m를 적용한 추정 모형으로 전환합니다. 표시 높이는 선택한 지점의 모형 표면과 지표의 차이 또는 지상 층수로 추정합니다. 건물 외곽 면적은 수평 투영 면적입니다. 고도와 건물은 배정 계산에서 제외됩니다.</p>
         <h3>격자 색상과 모의실험</h3>
         <p>레이어에서 기존 거리 계산 근거를 켜면 이전 모형에서 천안·아산 격자별로 이동 비용이 가장 낮은 시설까지의 거리 산출 방식을 볼 수 있습니다. 파랑은 도로망 근사, 주황은 직선거리의 1.3배입니다. 폐쇄와 후보 추가 전의 자료를 GeoServer에서 미리 그렸습니다.</p>
         <p>2025년 500m 격자에 가상 인구를 배치하고 선택한 주의 통신 모바일 시군구 관외 유입·유출 건수 비율을 적용합니다. 반복 이동이 포함되므로 실제 체류 인구로 해석할 수 없습니다. 천안 두 구와 아산의 시설 인근만 계산하며 권역을 넘는 이동은 제외합니다.</p>
         <p>국토교통부 표준노드링크(2026년 12월 1일)에서 일반 구간을 선별해 양방향 최단거리를 구합니다. 격자 중심과 대피소를 각각 250m 이내 도로에 연결하고, 연결 거리를 포함해 제한 시간 안에 갈 수 있는 시설에 배정합니다. 단절 구간은 미배정합니다. 최대 배정은 배정 인원을 최대로 하고, Huff는 정원이 크고 가까운 시설을 먼저 선택합니다. 입구 대기나 도로 혼잡은 포함하지 않습니다.</p>
         <p>지도 색은 남은 인원의 비율입니다. 25% 미만은 녹청, 50% 미만은 노랑, 75% 미만은 주황, 그 이상은 빨강입니다. 격자를 누르면 인원수를 볼 수 있습니다. 재생 중 청록색 점은 배정된 그룹의 이동 진척을 나타냅니다. 실선은 도로 형상, 주황색 점선은 도로까지의 추정 연결입니다. 차량용 도로 자료여서 보도와 횡단보도, 실제 통행 가능 여부는 확인할 수 없습니다.</p>
-        <p>가상 후보지는 10분 기준 접근 취약 격자를 유전 알고리즘으로 탐색한 결과입니다. 실제 대피시설이나 입지 적합성을 확인한 장소가 아닙니다. 3D 기둥은 건물의 높이가 아닌 정원을 나타냅니다.</p>
+        <p>가상 후보지는 10분 기준 접근 취약 격자를 유전 알고리즘으로 탐색한 결과입니다. 실제 대피시설이나 입지 적합성을 확인한 장소가 아닙니다.</p>
       </article>
     </dialog>
   </div>

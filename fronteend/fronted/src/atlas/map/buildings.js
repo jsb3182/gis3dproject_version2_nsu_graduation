@@ -6,6 +6,7 @@ const MAX_BUILDINGS = 2200
 const CACHE_SIZE = 16
 
 export function buildingCenter(building) {
+  if (!building.polygons.length) return {lon:building.lon,lat:building.lat}
   let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity
   for (const [outer] of building.polygons) {
     for (const [x,y] of outer) {
@@ -23,7 +24,15 @@ export function sameView(a,b) {
     Math.abs(a.zoom - b.zoom) < 1e-4
 }
 
-// 카메라 중심을 둘러싼 네 타일을 두 렌더러가 공유한다. 서버는 타일 번호만 받는다.
+// 실제 입체모형은 선택한 건물의 타일 하나만 조회한다.
+export function footprintTile(lon,lat) {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || !buildingTiles({lon,lat,zoom:16}).length) return null
+  const x = Math.floor((lon+180)*65536/360)
+  const y = Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*32768)
+  return '16/'+x+'/'+y
+}
+
+// 층수 기반 추정 모형을 그릴 때만 카메라 중심 주변의 네 타일을 쓴다.
 export function buildingTiles({lon,lat,zoom}) {
   const [west,south,east,north] = VWorldBounds
   if (!(zoom >= BUILDING_ZOOM && lon >= west && lon <= east && lat >= south && lat <= north)) return []
@@ -93,5 +102,11 @@ export function buildingLoader(endpoint, publish, get = fetch) {
       publish(state, buildings)
     },220)
   }
-  return {update, cancel}
+  async function at(lon,lat,signal) {
+    const path=footprintTile(lon,lat)
+    if(!path) return []
+    const data=await tile(path,signal)
+    return data.buildings
+  }
+  return {update, cancel, at}
 }

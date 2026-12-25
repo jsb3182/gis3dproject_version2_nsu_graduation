@@ -34,7 +34,7 @@ export function useDistricts(a) {
   const sites=computed(()=>layer.value.areas.flatMap(r=>r.facilities))
   watch([gu,level],()=>{town.value=''})
   watch([gu,town,level],()=>{selected.value=''})
-  return proxyRefs({status,load,districts,towns,level,metric,gu,town,layer,selected,current,scope,frame,sites})
+  return proxyRefs({status,load,rows,districts,towns,level,metric,gu,town,layer,selected,current,scope,frame,sites})
 }
 
 export function extentPoints(areas) {
