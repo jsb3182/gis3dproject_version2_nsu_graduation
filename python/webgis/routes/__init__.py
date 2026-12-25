@@ -113,6 +113,11 @@ def trace(hops, start, src, dst):
 def generate(source, output, public=PUBLIC):
     original = json.loads((public / 'simulation.json').read_text('utf-8'))['regions']
     facilities = json.loads((public / 'shelters.json').read_text('utf-8'))
+    write_json(output, build_routes(source, original, facilities))
+
+
+def build_routes(source, original, facilities):
+    """기존 모의 격자와 별도 시간대 격자에 같은 거리·연결 기준을 적용한다."""
     crs = CRS.from_wkt(source.with_suffix('.prj').read_text('ascii'))
     if not crs.is_projected or crs.axis_info[0].unit_name != 'metre':
         raise ValueError('도로 링크의 미터 좌표계가 필요합니다.')
@@ -162,7 +167,7 @@ def generate(source, output, public=PUBLIC):
         result[code] = rows
         print(code, '격자', len(rows), '도로 연결', sum(bool(r[2]) for r in rows),
               '경로', sum(len(r[2]) for r in rows))
-    write_json(output, dict(version=1, access=ACCESS, regions=result))
+    return dict(version=1, access=ACCESS, regions=result)
 
 
 def main():
