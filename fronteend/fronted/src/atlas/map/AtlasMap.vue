@@ -2,6 +2,7 @@
 import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import OlMap from 'ol/Map.js'
 import View from 'ol/View.js'
+import { defaults as defaultInteractions } from 'ol/interaction/defaults.js'
 import TileLayer from 'ol/layer/Tile.js'
 import VectorLayer from 'ol/layer/Vector.js'
 import OSM from 'ol/source/OSM.js'
@@ -319,7 +320,9 @@ async function switchMode() {
 
 onMounted(() => {
   updateImagery()
+  // 모드 버튼이나 옆 패널에 초점이 있어도 지도 위의 첫 휠과 드래그를 받는다.
   map = new OlMap({target: planar.value, controls: [], view,
+    interactions:defaultInteractions({onFocusOnly:false}),
     layers: [background, ...imageryLayers, network, grid, paths, traffic, pins, selection, locate]})
   showDistricts()
   map.on('change:size', updateBackground)
