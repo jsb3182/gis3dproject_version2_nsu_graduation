@@ -43,10 +43,11 @@ export const useAtlas = defineStore('atlas', () => {
   }) : null)
   const result = computed(() => area.value ? simulate(area.value, sites.value, config) : null)
   const visible = computed(() => tab.value === 'map' ? filtered.value :
+    tab.value === 'themes' ? shelters.value.filter(s=>s.region==='34011'||s.region==='34012') :
     tab.value === 'analysis' ? sites.value : sites.value.concat(result.value?.additions || []))
   const selected = computed(() => selectedId.value && visible.value.find(s => s.id === selectedId.value))
   const cells = computed(() => {
-    if (tab.value === 'map' || !area.value) return []
+    if (['map','themes'].includes(tab.value) || !area.value) return []
     if (tab.value === 'analysis') return frame(reference.value, config.minutes)
     return frame(result.value, minute.value)
   })

@@ -1,0 +1,62 @@
+.districts .panel-title{margin-bottom:12px}
+.districts .scope-levels,.sub-scope{margin-top:8px}
+.theme-measures{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:16px 0}
+.theme-measures button,.scope-actions button{font-size:13px;min-height:36px;border:1px solid #d7e0ea;border-radius:8px;color:#465973;font-weight:600}
+.theme-measures button[aria-pressed=true]{background:#103d89;border-color:#103d89;color:#fff}
+.theme-measures button:hover,.scope-actions button:hover{border-color:var(--blue)}
+.scope-stats{background:#f2f6fa;padding:15px 16px;border-radius:11px}
+.scope-stats .metric-top b{color:var(--ink);font-size:15px}
+.stat-focus{display:flex;align-items:baseline;gap:9px;font-size:12px;color:#40536a;margin:4px 0 10px}
+.stat-focus strong{font-size:27px;color:#0c4db7;letter-spacing:-.04em;font-weight:750}
+.scope-stats dl{border-top:1px solid #d6e0eb;display:grid;grid-template-columns:1fr 1fr;padding-top:10px;gap:9px 16px}
+.scope-stats dt{font-weight:500;color:#52657e;font-size:12px}
+.scope-stats dd{margin:0;font-weight:670;font-size:14px;font-variant-numeric:tabular-nums}
+.scope-actions{display:flex;gap:6px;margin-top:14px}
+.scope-actions button{background:white;flex:auto;color:var(--blue)}
+.districts .limit{margin-top:15px}
+.topic-config,.unknown-list{font-size:13px;margin-block:12px;color:#334b6a}
+.topic-config summary,.unknown-list summary{padding:9px 0;cursor:pointer;font-weight:640}
+.topic-config select{margin-block:5px 9px;display:block;color:#16263e;min-height:40px;background:white;border:1px solid var(--line);border-radius:8px;padding:5px 9px;width:100%}
+.topic-config label{display:block;font-size:12px}
+.topic-config .row-fields{margin-top:6px}
+.rank-heading,.area-query{display:flex;align-items:center;gap:7px;margin-top:20px}
+.rank-heading span{margin-left:auto;color:var(--muted);font-size:12px}
+.area-query{border:1px solid #d7e0ea;color:var(--muted);border-radius:9px;padding:0 10px;margin-top:12px}
+.area-query input{flex:1;min-width:0;border:0;height:40px;font-size:13px}
+.district-list{margin:6px 0 13px}
+.district-list button{width:100%;text-align:left;display:grid;grid-template-columns:23px 1fr auto;gap:9px;align-items:center;padding:10px 4px;border-bottom:1px solid #edf1f5;font-size:13px}
+.district-list button:hover,.district-list button[aria-pressed=true],.unknown-list button:hover{background:#f0f6ff;color:var(--blue)}
+.district-list small{color:#65768b;text-align:center}
+.district-list i{display:block;height:4px;border-radius:3px;margin-top:6px}
+.district-list b{font-variant-numeric:tabular-nums}
+.unknown-list button{padding:8px 9px}
+.thematic-key{display:grid;gap:8px;min-width:255px;max-width:calc(100% - 22px)}
+.thematic-key>div{display:flex;align-items:center}
+.thematic-key .empty-swatch{margin-left:auto;color:var(--muted);display:flex;align-items:center;gap:5px;font-size:11px}
+.thematic-key .empty-swatch i{width:10px;height:10px}
+.thematic-key .gradient{flex:1;margin:0 8px}
+.thematic-key .breaks{align-items:end;font-size:10px;color:#354962}
+.thematic-key .breaks span:not(:last-child){flex:1;padding-right:1px;min-width:33px}
+.thematic-key .breaks i{display:block;width:100%;margin-bottom:2px}
+@media(max-width:1260px){
+  .appbar nav{gap:8px}
+  .appbar nav button{padding:0 6px;gap:5px}
+}
+@media(max-width:1045px){
+  .appbar nav{gap:3px}
+  .appbar nav button{font-size:14px;padding:0 4px}
+  .appbar nav svg{display:none}
+}
+@media(max-width:760px){
+  .appbar nav button{font-size:13px;padding:0 2px}
+  .appbar nav svg{display:block}
+  .theme-measures button,.scope-actions button{min-height:44px}
+}
+@media(max-width:500px){
+  .appbar nav svg{display:none}
+  .appbar nav button{font-size:12px}
+}
+@container map-area (max-width:470px) {
+  .thematic-key{min-width:218px;font-size:11px;padding:8px 10px}
+  .thematic-key .breaks span:not(:last-child){min-width:28px}
+}

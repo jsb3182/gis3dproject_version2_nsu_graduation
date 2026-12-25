@@ -24,16 +24,28 @@ import { VWorldBounds } from './basemap.js'
 
 const props = defineProps({
   shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, movements:Array, tracks:Array,
+  districts:Object,districtCode:String,
   nativeUrl:String, useNative:Boolean, buildingUrl: String, showBuildings: Boolean, activeBuilding: String,
   userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean, showNetwork: Boolean
 })
-const emit = defineEmits(['select', 'view', 'error', 'stack', 'cell', 'building', 'buildingState', 'nativeState', 'networkError', 'imageryError'])
+const emit = defineEmits(['district','select', 'view', 'error', 'stack', 'cell', 'building', 'buildingState', 'nativeState', 'networkError', 'imageryError'])
 const planar = ref(null), globe = ref(null), busy = ref(false), tileError = ref(false)
 const base = new OSM({crossOrigin: 'anonymous', maxZoom: 19})
 const background = new TileLayer({source:base, className:'base-tiles'})
 const imageryLayers = [new TileLayer(),new TileLayer()]
 const korea = transformExtent(VWorldBounds,'EPSG:4326','EPSG:3857')
 const outside = ref(false)
+let districtMap
+async function showDistricts() {
+  if(!map || disposed) return
+  if(!districtMap && props.districts) {
+    const {districtLayer} = await import('./districtLayer.js')
+    if(disposed) return
+    districtMap ??= districtLayer(map)
+  }
+  districtMap?.draw(props.mode==='3d' ? null : props.districts,props.districtCode)
+}
+watch([()=>props.districts,()=>props.districtCode,()=>props.mode],showDistricts)
 function updateBackground() {
   const size = map?.getSize()
   outside.value = !!size && !containsExtent(korea,view.calculateExtent(size))
@@ -312,6 +324,7 @@ onMounted(() => {
   updateImagery()
   map = new OlMap({target: planar.value, controls: [], view,
     layers: [background, ...imageryLayers, network, grid, footprints, paths, traffic, pins, selection, locate]})
+  showDistricts()
   map.on('change:size', updateBackground)
   map.on('moveend', () => {
     if (props.mode === '3d') return
@@ -326,8 +339,9 @@ onMounted(() => {
     if (!e.dragging) planar.value.style.cursor = map.hasFeatureAtPixel(e.pixel, {hitTolerance: 3}) ? 'pointer' : 'grab'
   })
   map.on('singleclick', e => {
-    const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter:layer => layer !== traffic && layer !== paths})
+    const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter:layer => layer !== traffic && layer !== paths && (!districtMap || districtMap.canPick(layer))})
     if (f?.get('points')) choose(f.get('points'))
+    else if (f?.get('area')) emit('district',f.get('area').code)
     else if (f?.get('building')) emit('building',f.get('building'))
     else if (f?.get('cell')) emit('cell', f.get('cell'))
     else emit('select', null)
@@ -375,6 +389,7 @@ onBeforeUnmount(() => {
   revision++
   scene?.destroy()
   pins.getSource()?.setSource(null)
+  districtMap?.dispose()
   map?.dispose()
 })
 defineExpose({

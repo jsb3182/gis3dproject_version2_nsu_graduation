@@ -4,7 +4,7 @@ import { Route, ChevronDown, ArrowUpRight, RotateCcw, Download, Info } from '@lu
 import { num, ratio, formatWeek } from './locations.js'
 import { useAtlas } from './store.js'
 const a = useAtlas()
-const emit = defineEmits(['simulate', 'info', 'preview'])
+const emit = defineEmits(['simulate', 'info', 'preview', 'themes'])
 const analysis = computed(() => a.tab === 'analysis')
 const stats = computed(() => analysis.value ? a.reference : a.result)
 const delta = computed(() => stats.value.assigned - a.reference.assigned)
@@ -47,6 +47,7 @@ function exportSummary() {
       <button class="quiet" @click="a.resetSim"><RotateCcw :size="14"/>초기화</button>
     </div>
     <p class="research-note">시설 반경 2km 내 500m 격자에 시군구 이동 지수를 적용한 모의실험입니다.</p>
+    <button v-if="analysis" class="secondary full" @click="emit('themes')">천안시 구·읍면동·리 주제도 보기</button>
     <label class="select-field large">
       <select v-model="a.zone" aria-label="분석 지역">
         <option v-for="(v,k) in a.regions" :key="k" :value="k">{{v.name}} · 시설 {{a.groups[k].length}}곳</option>
