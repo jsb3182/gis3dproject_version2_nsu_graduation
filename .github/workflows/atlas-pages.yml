@@ -5,6 +5,7 @@ on:
     paths:
       - 'fronteend/fronted/**'
       - 'supabase/functions/atlas-vworld/**'
+      - 'supabase/functions/atlas-buildings/**'
       - 'backend/gisgraduation_version2_backend/docker-compose.tiles.yml'
       - 'backend/atlas-geoserver/smoke.py'
       - 'python/webgis/**'
@@ -33,6 +34,7 @@ jobs:
           sparse-checkout: |
             fronteend/fronted
             supabase/functions/atlas-vworld
+            supabase/functions/atlas-buildings
             python
             backend/atlas-geoserver
             backend/gisgraduation_version2_backend

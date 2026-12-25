@@ -17,3 +17,8 @@ enable_confirmations = false
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/atlas-vworld/index.ts"
+
+[functions.atlas-buildings]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/atlas-buildings/index.ts"
