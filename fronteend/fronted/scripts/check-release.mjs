@@ -7,6 +7,7 @@ import {attachRoads} from '../src/atlas/roads.js'
 import {BASE, movementFrame, simulate} from '../src/atlas/simulation.js'
 import {validateDistricts} from '../src/atlas/districts.js'
 import {prepareHourly, validateSnapshot} from '../src/atlas/hourly.js'
+import {accessRoute, accessSeries} from '../src/atlas/roadAccess.js'
 import {HOURLY_API} from '../src/atlas/useHourly.js'
 import {releaseUrl} from './map-storage.mjs'
 import {probe} from './probe.mjs'
@@ -70,6 +71,15 @@ const [grid,roads,snapshot] = await Promise.all(
   ['grid','roads','latest'].map(path=>data(HOURLY_API+'/'+path+'?forceFunctionRegion=ap-northeast-2')))
 const catalog = prepareHourly(grid,roads,sites)
 validateSnapshot(snapshot,catalog)
+const comparisons = accessSeries(catalog.rows,4)
+assert.deepEqual(comparisons.map(r=>r.sum.within),[39,119,205,265])
+const study = comparisons[1]
+assert.equal(study.sum.n,catalog.codes.size)
+assert.equal(study.sum.single,62)
+assert.equal(study.sum.multiple,57)
+assert.equal(study.areas.filter(r=>r.rate===null).length,2)
+assert.ok(accessRoute(study,catalog.byId).track.road.length>=2)
+console.log('천안 연구 · 시속 4km · 5/10/15/20분 연결 격자',comparisons.map(r=>r.sum.within).join('/'))
 assert.notEqual(snapshot.state,'unavailable')
 assert.equal(snapshot.subgrid?.count,catalog.codes.size*25)
 assert.ok(!Object.hasOwn(grid,'subcells'))

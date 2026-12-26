@@ -202,7 +202,7 @@ function updateMovements() {
   source.clear(true)
   source.addFeatures(props.movements.map(group => {
     const dotFeature = pointFeature(group)
-    dotFeature.setStyle(groupDots[group.people < 100 ? 0 : group.people < 500 ? 1 : 2])
+    dotFeature.setStyle(groupDots[group.people==null ? 1 : group.people < 100 ? 0 : group.people < 500 ? 1 : 2])
     return dotFeature
   }))
   refresh3D()

@@ -1,5 +1,7 @@
 import { PROJECT, HOST } from './endpoints.js'
 import { computed, ref, shallowRef, proxyRefs, watch } from 'vue'
+import { accessLayer, accessRoute, accessSeries } from './roadAccess.js'
+import { along } from './roads.js'
 import { frame, movementFrame } from './simulation.js'
 import { prepareHourly, validateSnapshot, hourlyLayer, observedScenario,
   clockHours, countScope, roadPreview } from './hourly.js'
@@ -73,9 +75,15 @@ export function useHourly(a,request=read) {
   const frameRows=computed(()=>current.value ? [current.value] : list.value)
   const points=computed(()=>frameRows.value.flatMap(r=>r.points))
   const connected=computed(()=>frameRows.value.reduce((n,r)=>n+r.connected,0))
+  const study=ref(false), speed=ref(4), minutes=ref(10), heat=ref(false)
+  const progress=ref(0), running=ref(false)
+  const counts=computed(()=>day.value[hour.value])
+  const research=computed(()=>study.value || !counts.value)
+  const comparison=computed(()=>accessSeries(frameRows.value,speed.value))
+  const access=computed(()=>comparison.value.find(item=>item.minutes===minutes.value))
   // 같은 날짜 안에서는 시간 이동에 따라 지도가 확대·축소되지 않도록 공통 범위를 쓴다.
   const observedPoints=computed(()=>{
-    if (areaOnly.value) return []
+    if (research.value || areaOnly.value) return []
     const observed=new Set(Object.values(day.value).flatMap(counts=>Object.keys(counts)))
     return points.value.filter(p=>observed.has(p.code))
   })
@@ -87,24 +95,30 @@ export function useHourly(a,request=read) {
     return {time,available:!!counts,...countScope(areaOnly.value ? frameRows.value : points.value,counts || {})}
   }))
   const peak=computed(()=>Math.max(...series.value.map(s=>s.peak)))
-  const counts=computed(()=>day.value[hour.value])
-  const layer=computed(()=>hourlyLayer(frameRows.value,counts.value,peak.value,areaOnly.value))
+  const layer=computed(()=>research.value ? accessLayer(access.value,heat.value) :
+    hourlyLayer(frameRows.value,counts.value,peak.value,areaOnly.value))
   const metric=computed(()=>layer.value.metric)
   const sites=computed(()=>{
     const zones=new Set(frameRows.value.map(r=>r.zone))
     return a.shelters.filter(s=>zones.has(s.region))
   })
-  const result=computed(()=>areaOnly.value ? null : observedScenario(points.value,counts.value,sites.value,a.config))
+  const result=computed(()=>research.value || areaOnly.value ? null : observedScenario(points.value,counts.value,sites.value,a.config))
   const cells=computed(()=>result.value ? frame(result.value,a.minute) : [])
-  const example=computed(()=>(!date.value || areaOnly.value) && connected.value ? roadPreview(frameRows.value,catalog.value.byId) : null)
+  const example=computed(()=>research.value ? accessRoute(access.value,catalog.value?.byId) :
+    areaOnly.value && connected.value ? roadPreview(frameRows.value,catalog.value.byId) : null)
   const tracks=computed(()=>preview.value && example.value ? [example.value] :
     result.value && a.showMovements ? result.value.tracks : [])
-  const movements=computed(()=>result.value && a.showMovements ?
+  const movements=computed(()=>research.value && preview.value && example.value ?
+    [along(example.value.track,progress.value/100)] : result.value && a.showMovements ?
     movementFrame(result.value,sites.value,a.minute+a.phase/10) : [])
   watch(gu,()=>{selected.value=''}, {flush:'sync'})
-  watch([gu,selected,hour],()=>{preview.value=false})
+  watch([gu,selected,hour,research,speed,minutes],()=>{preview.value=false})
+  watch(preview,active=>{
+    progress.value=0
+    running.value=active && research.value && !!example.value
+  },{flush:'sync'})
   return proxyRefs({status,load,districts,gu,rows,list,selected,current,scope,frame:frameRows,
     points,observedPoints,connected,layer,metric,sites,dates,date,day,hour,series,selectDate,counts,source,
     reading,error,refresh,state,checkedAt,areaOnly,subcellCount,fineSource,incomplete,result,cells,
-    tracks,movements,example,preview})
+    tracks,movements,example,preview,study,research,speed,minutes,heat,comparison,access,progress,running})
 }

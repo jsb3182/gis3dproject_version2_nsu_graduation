@@ -82,7 +82,16 @@ test('API 집계가 생기면 최신 시간으로 이동하고 관측 격자만 
   assert.equal(h.connected,1)
   assert.ok(h.example.track)
   assert.equal(h.result,null)
-  assert.equal(h.layer.meta.title,'500m 격자 수')
+  assert.equal(h.layer.meta.title,'10분 내 도로 연결률')
+  assert.equal(h.access.sum.single,1)
+  h.preview=true
+  assert.ok(h.running)
+  h.progress=100
+  assert.deepEqual(h.movements,[{lon:site.lon,lat:site.lat}])
+  h.speed=3
+  await nextTick()
+  assert.ok(!h.preview && !h.running)
+  assert.equal(h.movements.length,0)
   data.latest=snapshot({[date+'T09']:{[x]:7,[y]:4},[date+'T14']:{[x]:16,[z]:0}})
   await h.refresh()
   assert.equal(h.hour,'14')

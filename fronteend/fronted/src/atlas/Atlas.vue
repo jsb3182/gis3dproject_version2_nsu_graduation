@@ -58,14 +58,15 @@ const hourly = computed(()=>a.tab==='hourly')
 const d = computed(()=>hourly.value ? h : districts)
 const thematic = computed(()=>a.tab==='themes' || hourly.value)
 const replay = computed(()=>hourly.value ? h.result : a.tab==='sim' ? a.result : null)
-const playingView = computed(()=>!!replay.value?.tracks.length || a.tab==='sim')
+const routeView = computed(()=>hourly.value && h.research && h.preview && !!h.example)
+const playingView = computed(()=>routeView.value || !!replay.value?.tracks.length || a.tab==='sim')
 if (directView) {
   a.mode = viewParam
   if (!location.hash || location.hash === '#map') a.focus = {...HOME,zoom:17}
 }
 const tabs = [{id: 'map', title: '지도 탐색', icon: MapIcon}, {id: 'analysis', title: '지역 분석', icon: BarChart3},
   {id:'themes', title:'주제도',icon:MapPinned}, {id: 'sim', title: '시뮬레이션', icon: Route}]
-if (showHourly) tabs.splice(3,0,{id:'hourly',title:'유동인구',icon:Users})
+if (showHourly) tabs.splice(3,0,{id:'hourly',title:'천안 연구',icon:Navigation})
 const map = ref(), info = ref(), message = ref(''), layers = ref(false), open = ref(false), locating = ref(false)
 const stack = shallowRef([]), cell = ref(null), copied = ref(false)
 const network = ref(false)
@@ -193,7 +194,24 @@ watch(()=>h.result,()=>{
   a.phase=0
   dismiss()
 })
-watch(()=>h.day,()=>{if(hourly.value) nextTick(fitDistrict)})
+watch([()=>h.day,()=>h.research],()=>{if(hourly.value) nextTick(fitDistrict)})
+watch(()=>h.preview,(visible,wasVisible)=>{if (!visible && wasVisible && hourly.value) nextTick(fitDistrict)})
+watch(hourly,active=>{if(!active) h.preview=false})
+watch(()=>h.running,(active,_,onCleanup)=>{
+  if (!active) return
+  const timer=setInterval(()=>{
+    if (++h.progress>=100) h.running=false
+  },100)
+  onCleanup(()=>clearInterval(timer))
+})
+function toggleRoute() {
+  if (h.progress===100) h.progress=0
+  h.running=!h.running
+}
+function routeClock(fraction) {
+  const seconds=Math.round(h.example.seconds*fraction/100)
+  return Math.floor(seconds/60)+'분 '+String(seconds%60).padStart(2,'0')+'초'
+}
 watch(()=>h.gu,()=>{if(hourly.value) dismiss()})
 function chooseTab(id, update = true, fitArea = true) {
   if (!tabs.some(t => t.id === id)) id = 'map'
@@ -415,7 +433,7 @@ onUnmounted(() => {
               <button @click="map.orient(null,47)">기본</button>
               <button @click="map.orient(null,80)">위에서</button>
             </div>
-            <label v-if="playingView" class="switch-label"><input type="checkbox" v-model="a.showMovements">배정 경로와 이동 그룹</label>
+            <label v-if="playingView && !routeView" class="switch-label"><input type="checkbox" v-model="a.showMovements">배정 경로와 이동 그룹</label>
             <label v-if="!isMap && !thematic" class="switch-label"><input type="checkbox" v-model="a.gridVisible" @change="network = false; cell = null">모의 인구 격자</label>
             <label v-if="!thematic" class="switch-label"><input type="checkbox" v-model="network" @change="a.gridVisible = !network; cell = null">기존 거리 계산 근거</label>
             <small v-if="!thematic">기존 GeoServer 격자는 종전 거리 모형을 비교하는 자료입니다. 현재 도로 배정 결과는 모의 인구 격자에서 확인하세요.</small>
@@ -440,7 +458,7 @@ onUnmounted(() => {
         </div>
         <div class="map-badges">
           <span v-if="isMap" class="floating"><MapPin :size="17"/>전국 민방위 대피시설 <b>{{ num(a.shelters.length) }}곳</b></span>
-          <span v-else-if="thematic" class="floating"><MapPinned :size="16"/>{{d.current?.name || d.scope}} <b>{{hourly && h.counts ? h.hour+'시 ' : ''}}{{d.layer.meta.title}}</b></span>
+          <span v-else-if="thematic" class="floating"><MapPinned :size="16"/>{{d.current?.name || d.scope}} <b>{{hourly && !h.research && h.counts ? h.hour+'시 ' : ''}}{{d.layer.meta.title}}</b></span>
           <span v-else-if="a.area" class="floating"><Route :size="17"/>{{a.area.name}} <b>연구용 모의 인구</b></span>
           <button v-if="a.location" class="floating" @click="a.location = null"><Crosshair :size="15"/>내 위치 해제 <X :size="14"/></button>
         </div>
@@ -489,11 +507,12 @@ onUnmounted(() => {
             <span class="empty-swatch"><i :style="{background:noData}"></i>자료 없음</span></div>
           <template v-if="d.metric==='heat'">
             <div v-if="d.layer.hot.length">낮음<i class="gradient" :style="{background:'linear-gradient(to right,'+heatColors.join(',')+')'}"></i>높음</div>
+            <div v-else-if="hourly && h.research">{{h.access.sum.n ? '단일 연결 격자 없음' : '격자 중심 없음'}}</div>
             <div v-else-if="hourly">{{h.result ? '관측 격자 0명' : '선택 범위 관측값 없음'}}</div>
             <div v-else>표시할 미배정 수요 없음</div>
           </template>
           <div v-else-if="d.layer.ceiling" class="breaks">
-            <span v-for="step in d.layer.buckets" :key="step.min"><i :style="{background:step.color}"></i>{{statistic(step.min)}}</span>
+            <span v-for="step in d.layer.buckets" :key="step.label ?? step.min"><i :style="{background:step.color}"></i>{{step.label ?? statistic(step.min)}}</span>
             <span>{{statistic(d.layer.ceiling)}}</span>
           </div>
           <div v-else>{{d.layer.areas.some(r=>r.value!=null) ? '범위 내 최댓값 0' : '분석 자료 없음'}}</div>
@@ -511,7 +530,19 @@ onUnmounted(() => {
           <span v-if="hasGlobe && !useNative && showBuildings && buildingState.count">건물 층당 {{METERS_PER_FLOOR}}m 추정</span>
           <span v-if="showBuildings && a.view.zoom>=14 && !building">건물을 눌러 분석</span>
         </div>
-        <div v-if="playingView && replay" class="timeline floating">
+        <div v-if="routeView" class="timeline floating">
+          <button class="play" @click="toggleRoute" :aria-label="h.running ? '경로 일시 정지' : '경로 재생'">
+            <component :is="h.running ? Pause : Play" :size="18" fill="currentColor"/>
+          </button>
+          <div class="progress-box">
+            <div><b>{{routeClock(h.progress)}} / {{routeClock(100)}}</b>
+              <span>경로 예시 · {{Math.round(h.example.meters*h.progress/100)}}m</span>
+            </div>
+            <input v-model.number="h.progress" type="range" min="0" max="100" @input="h.running=false" aria-label="경로 진행률">
+          </div>
+          <button class="icon-btn" aria-label="경로 닫기" @click="h.preview=false"><X :size="17"/></button>
+        </div>
+        <div v-else-if="playingView && replay" class="timeline floating">
           <button class="play" @click="togglePlay" :aria-label="a.playing ? '일시 정지' : '재생'"><component :is="a.playing ? Pause : Play" :size="18" fill="currentColor"/></button>
           <div class="progress-box">
             <div><b>{{a.minute}}분 / {{a.config.minutes}}분</b><span>이동 {{num(replay.assigned - replay.arrivals[a.minute])}} · 도착 <strong>{{num(replay.arrivals[a.minute])}}</strong>명</span></div>
@@ -543,9 +574,11 @@ onUnmounted(() => {
         <p>천안시 주제도는 <a href="https://www.data.go.kr/data/15059008/openapi.do" target="_blank" rel="noopener">국토교통부 브이월드 법정구역 경계</a>를 사용합니다. 148개 리와 리가 없는 31개 동을 함께 표시합니다. 격자 중심이 구 경계 밖에 있는 15개는 주제도에서 제외합니다. 정원과 시설 수는 시설 위치 기준이며 배정 인원은 출발 격자 기준입니다. 평균 시간은 배정 인원으로 가중합니다.</p>
         <p v-if="buildingUrl">건물 확대를 누르면 선택한 시설 또는 지도 중심 주변을 확대합니다. 브이월드 3D 지도 API의 표고와 입체모형을 불러옵니다. 지역에 따라 건물의 세부 수준이 다르고 2D 도로명주소 외곽선과 다를 수 있습니다. 레이어에서 3D 지형·모형을 끄면 층당 {{METERS_PER_FLOOR}}m를 적용한 추정 모형으로 전환합니다. 표시 높이는 선택한 지점의 모형 표면과 지표의 차이 또는 지상 층수로 추정합니다. 건물 외곽 면적은 수평 투영 면적입니다. 고도와 건물은 배정 계산에서 제외됩니다.</p>
         <template v-if="showHourly">
-          <h3>천안시 시간대별 유동인구</h3>
-          <p>유동인구 탭에서는 한국 시각 기준으로 선택한 시간의 500m 격자별 인구를 합산합니다. 빈칸은 미관측으로 제외하고 0명은 관측 격자에 포함합니다. 유동인구 화면이 열려 있을 때 Supabase에서 최신 집계를 확인합니다. 리·동 합계만 있으면 구역별 주제도만 표시합니다.</p>
-          <p>히트맵은 선택 범위 내 하루 최대 격자 인구를 기준으로 표시합니다. 도로 배정은 집계된 인구가 함께 이동한다고 가정합니다. 자료가 없는 경우의 격자 수 주제도와 경로 미리보기에는 인구를 사용하지 않습니다.</p>
+          <h3>천안시 대피소 접근성</h3>
+          <p>천안 연구에서는 같은 구의 대피소 한 곳 이상에 시간 안에 연결되는 격자 중심 수를 전체 격자 중심 수로 나눕니다. 격자 중심이 없는 구역은 회색입니다. 단일 연결 밀도는 한 곳에만 연결된 중심의 분포입니다. 인구와 시설 정원은 반영하지 않습니다.</p>
+          <h3>시간대별 관측 자료가 있는 경우</h3>
+          <p>관측 화면에서는 한국 시각 기준으로 선택한 시간의 500m 격자별 인구를 합산합니다. 빈칸은 미관측으로 제외하고 0명은 관측 격자에 포함합니다. 유동인구 화면이 열려 있을 때 Supabase에서 최신 집계를 확인합니다. 리·동 합계만 있으면 구역별 주제도만 표시합니다.</p>
+          <p>히트맵은 선택 범위 내 하루 최대 격자 인구를 기준으로 표시합니다. 도로 배정은 집계된 인구가 함께 이동한다고 가정합니다. </p>
         </template>
         <h3>격자 색상과 모의실험</h3>
         <p>레이어에서 기존 거리 계산 근거를 켜면 이전 모형에서 천안·아산 격자별로 이동 비용이 가장 낮은 시설까지의 거리 산출 방식을 볼 수 있습니다. 파랑은 도로망 근사, 주황은 직선거리의 1.3배입니다. 폐쇄와 후보 추가 전의 자료를 GeoServer에서 미리 그렸습니다.</p>

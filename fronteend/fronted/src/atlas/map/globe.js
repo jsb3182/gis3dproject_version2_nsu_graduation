@@ -139,7 +139,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     travellers.removeAll()
     for (const {lon,lat,people} of groups) {
       travellers.add({position:point(lon,lat,5),color:color('#006776'),disableDepthTestDistance:Infinity,
-        pixelSize:people < 100 ? 7 : people < 500 ? 10 : 13,outlineColor:C.Color.WHITE,outlineWidth:1.5})
+        pixelSize:people==null ? 10 : people < 100 ? 7 : people < 500 ? 10 : 13,outlineColor:C.Color.WHITE,outlineWidth:1.5})
     }
   }
   const grid = terrainGrid(C,viewer.imageryLayers)
