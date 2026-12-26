@@ -46,3 +46,5 @@ tmp/
 supabase/.temp/
 supabase/.branches/
 *.dpapi
+# 천안시 연구용 PDF 및 집계표는 로컬에서만 생성
+/output/pdf/
