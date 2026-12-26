@@ -60,3 +60,13 @@ test('게시한 지도는 시간 집계만 읽고 로컬 지도용 경로는 사
   assert.equal((await serve()(req('latest','GET',host))).status,403)
   assert.equal(localMaps()(req('atlas-vworld3d/bootstrap','GET',host)).status,403)
 })
+
+test('입지 분석은 원시 도로망과 관측 조회를 거치지 않고 전처리한 결과만 읽는다',async()=>{
+  const model={version:1,selected:[9],proposals:[]}
+  const api=hourlyAPI(grid,roads,()=>assert.fail('관측 요청 금지'),undefined,model)
+  assert.deepEqual(await (await api(req('siting?forceFunctionRegion=ap-northeast-2'))).json(),model)
+  assert.equal((await api(req('siting','POST'))).status,405)
+  assert.equal((await api(req('siting?key=1'))).status,400)
+  assert.equal((await api(req('siting','GET','https://other.example'))).status,403)
+  assert.equal((await serve()(req('siting'))).status,404)
+})

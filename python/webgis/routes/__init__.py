@@ -118,6 +118,12 @@ def generate(source, output, public=PUBLIC):
 
 def build_routes(source, original, facilities):
     """기존 모의 격자와 별도 시간대 격자에 같은 거리·연결 기준을 적용한다."""
+    origins, sites, graph, snaps, encode = prepare_network(source, original, facilities)
+    return route_table(original, origins, sites, graph, snaps, encode)
+
+
+def prepare_network(source, original, facilities):
+    """기존 시설과 신규 후보 비교에 동일한 도로 구간과 투영 노드를 제공한다."""
     crs = CRS.from_wkt(source.with_suffix('.prj').read_text('ascii'))
     if not crs.is_projected or crs.axis_info[0].unit_name != 'metre':
         raise ValueError('도로 링크의 미터 좌표계가 필요합니다.')
@@ -137,8 +143,12 @@ def build_routes(source, original, facilities):
     x, y = zip(*points)
     edges = roads(source, (min(x)-2000, min(y)-2000, max(x)+2000, max(y)+2000))
     graph, snaps = split_graph(edges, points)
-    result = {}
     print('도로 링크', len(edges), '노드', len(graph))
+    return origins, sites, graph, snaps, encode
+
+
+def route_table(original, origins, sites, graph, snaps, encode):
+    result = {}
     for code, cells in origins.items():
         area = original[code]
         rows = [[c['lon'], c['lat'], []] for c in area['cells']]

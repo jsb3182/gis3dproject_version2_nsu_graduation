@@ -20,7 +20,13 @@ def search(points, demand, existing, count=3, seed=42):
         covered = set().union(*(options[i] for i in group))
         return min(sum(demand[j] for j in covered), len(group) * CANDIDATE_CAPACITY)
 
-    pool = sorted(options)
+    return evolve(sorted(options), size, score, seed)
+
+
+def evolve(pool, size, score, seed=42):
+    """기존 탐욕 초기화와 엘리트 교차·돌연변이를 서로 다른 적합도 함수에 공통으로 적용한다."""
+    if not 0 < size <= len(pool) or len(set(pool)) != len(pool):
+        raise ValueError('중복 없는 후보군과 유효한 설치 수가 필요합니다.')
     greedy = []
     for _ in range(size):
         greedy.append(max((i for i in pool if i not in greedy), key=lambda i: score(greedy + [i])))
