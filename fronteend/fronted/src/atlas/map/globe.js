@@ -113,11 +113,11 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     if (tracks === previousTracks) return
     previousTracks = tracks
     for (const trail of trails.splice(0)) entities.remove(trail)
-    const line = (coords,access=false) => {
+    const line = (coords,access=false,added=false) => {
       const positions = coords.map(([x,y])=>point(x,y,3))
       if (positions.length < 2 || positions.every(p=>C.Cartesian3.equals(p,positions[0]))) return
       // 3D 건물 뒤의 경로는 옅게 표시하되 출발·도착 연결선은 점선으로 유지한다.
-      const tint = color(access ? '#cb5413' : '#006e79')
+      const tint = color(access ? '#cb5413' : added ? '#6343ac' : '#006e79')
       const dash = color => new C.PolylineDashMaterialProperty({color,dashLength:12})
       const faint = tint.withAlpha(0.55)
       trails.push(entities.add({polyline:{
@@ -128,8 +128,8 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
         depthFailMaterial:access ? dash(faint) : faint
       }}))
     }
-    for (const {track} of tracks) {
-      line(track.road)
+    for (const {track,added} of tracks) {
+      line(track.road,false,added)
       track.access.forEach(pair=>line(pair,true))
     }
   }
@@ -137,8 +137,8 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     if (groups === previousMovements) return
     previousMovements = groups
     travellers.removeAll()
-    for (const {lon,lat,people} of groups) {
-      travellers.add({position:point(lon,lat,5),color:color('#006776'),disableDepthTestDistance:Infinity,
+    for (const {lon,lat,people,status} of groups) {
+      travellers.add({position:point(lon,lat,5),color:color(status==='waiting' ? '#985016' : status==='added' ? '#6343ac' : '#006776'),disableDepthTestDistance:Infinity,
         pixelSize:people==null ? 10 : people < 100 ? 7 : people < 500 ? 10 : 13,outlineColor:C.Color.WHITE,outlineWidth:1.5})
     }
   }
@@ -207,15 +207,15 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     for (const group of [...bins.values(), ...special.map(s => [s])]) {
       const s = group[0], selected = s.id === selectedId
       const multi = group.length > 1
-      const c = color(s.virtual ? '#ae5700' : closed.has(s.id) ? '#6b7280' : selected ? '#09234a' : '#1855d8')
+      const c = color(s.letter ? '#6343ac' : s.virtual ? '#ae5700' : closed.has(s.id) ? '#6b7280' : selected ? '#09234a' : '#1855d8')
       const id = {group}
       const top = {id, position: point(s.lon, s.lat, 2), disableDepthTestDistance: Infinity}
       if (!multi) points.add({...top, pixelSize: selected ? 22 : 14,
         color: c, outlineColor: C.Color.WHITE, outlineWidth: 2.5})
-      if (multi || selected) labels.add({...top, text: multi ? String(group.length) : s.name,
+      if (multi || selected || s.letter) labels.add({...top, text: multi ? String(group.length) : s.letter || s.name,
         font: 'bold 14px sans-serif', showBackground: true, backgroundColor: c,
         backgroundPadding: new C.Cartesian2(8, 6), horizontalOrigin: C.HorizontalOrigin.CENTER,
-        pixelOffset: new C.Cartesian2(0, multi ? 0 : -30)})
+        pixelOffset: new C.Cartesian2(lastView.zoom<12 ? (s.shift || 0)*18 : 0, multi ? 0 : -30)})
     }
     if (userLocation) points.add({position: point(userLocation.lon, userLocation.lat, 1),
       disableDepthTestDistance: Infinity, pixelSize: 19, color: color('#00a7aa'), outlineColor: C.Color.WHITE, outlineWidth: 3})

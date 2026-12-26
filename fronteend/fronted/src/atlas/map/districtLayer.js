@@ -15,7 +15,7 @@ export function districtLayer(map) {
     const row=feature.get('area')
     const chosen=selected===row.code
     const show=chosen || Math.sqrt(row.area)*1000/resolution>72
-    const tint=row.color+(active.metric==='heat' ? (row.n ? '09':'6b') : chosen?'db':'b8')
+    const tint=row.color+(active.metric==='siting' && resolution<12 ? '56' : active.metric==='heat' ? (row.n ? '09':'6b') : chosen?'db':'b8')
     const title=row.name.split(' ').at(-1)
     return new Style({
       fill:new Fill({color:tint}),

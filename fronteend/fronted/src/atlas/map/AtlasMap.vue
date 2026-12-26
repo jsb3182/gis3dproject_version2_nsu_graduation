@@ -117,17 +117,25 @@ const dot = (radius, color, outline, width) => new Style({
   image: new Circle({radius, fill: fill(color), stroke: stroke(outline, width)})
 })
 const styles = new Map()
-function markerStyle(feature) {
+function markerStyle(feature,resolution) {
   const points = feature.get('points')
   const count = points.length
   const selected = feature.get('selected')
   const closed = feature.get('closed')
   const virtual = points[0].virtual
-  const key = [count, selected, closed, virtual].join('-')
+  const letter = points[0].letter
+  const offset=resolution>36 ? (points[0].shift || 0)*15 : 0
+  const key = [count, selected, closed, virtual, letter,offset].join('-')
   if (styles.has(key)) return styles.get(key)
   const color = virtual ? '#9a5412' : closed ? '#5f6978' : selected ? '#102955' : '#1855d8'
   let style
-  if (count > 1) {
+  if (letter) {
+    const badge=new Style({
+      image:new Circle({radius:12,displacement:[offset,0],fill:fill('#6343ac'),stroke:stroke('white',2.5)}),
+      text:new Text({text:letter,offsetX:offset,font:'bold 14px sans-serif',fill:fill('white')}),zIndex:6
+    })
+    style=offset ? [dot(4,'#6343ac','#fff',1.4),badge] : badge
+  } else if (count > 1) {
     const radius = count < 10 ? 16 : count < 100 ? 19 : count < 1000 ? 22 : 26
     style = [dot(radius + 5, '#2463d932', 'transparent', 0), new Style({
       image: new Circle({radius, fill: fill(color), stroke: stroke('white', 2.5)}),
@@ -176,6 +184,7 @@ function updateBuildings(retry = false) {
   loader.update(last,!props.useNative && props.showBuildings && !!props.buildingUrl,retry)
 }
 const roadStyle = [new Style({stroke:stroke('#ffffffc7',5)}), new Style({stroke:stroke('#006e79',2.6)})]
+const addedStyle = [roadStyle[0],new Style({stroke:stroke('#6343ac',3.2)})]
 const accessStyle = new Style({stroke:new Stroke({color:'#c05310',width:2.3,lineDash:[5,5]})})
 function updatePaths() {
   const source = paths.getSource()
@@ -187,8 +196,8 @@ function updatePaths() {
       feature.setStyle(style)
       lines.push(feature)
     }
-    for (const {track} of props.tracks) {
-      add(track.road,roadStyle)
+    for (const {track,added} of props.tracks) {
+      add(track.road,added ? addedStyle : roadStyle)
       track.access.forEach(pair=>add(pair,accessStyle))
     }
     source.addFeatures(lines)
@@ -196,13 +205,14 @@ function updatePaths() {
   refresh3D()
 }
 const groupDots = [3,4.5,6].map(radius=>dot(radius,'#006776','#fff',1.5))
+const planDots = {waiting:dot(5,'#985016','#fff',2),added:dot(5,'#6343ac','#fff',2)}
 function updateMovements() {
   if (props.mode === '3d') return refresh3D()
   const source = traffic.getSource()
   source.clear(true)
   source.addFeatures(props.movements.map(group => {
     const dotFeature = pointFeature(group)
-    dotFeature.setStyle(groupDots[group.people==null ? 1 : group.people < 100 ? 0 : group.people < 500 ? 1 : 2])
+    dotFeature.setStyle(planDots[group.status] || groupDots[group.people==null ? 1 : group.people < 100 ? 0 : group.people < 500 ? 1 : 2])
     return dotFeature
   }))
   refresh3D()

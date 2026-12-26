@@ -74,7 +74,7 @@ def junctions(graph, sites, encode, boundaries):
     keys = sorted(shapes)
     tree = STRtree([shapes[key][1] for key in keys])
     existing = [p for group in sites.values() for p in group.values()]
-    locations = {}
+    locations, counts = {}, defaultdict(int)
     for node, edges in graph.items():
         if isinstance(node, tuple) or len({v for v, _, _ in edges}) < 3:
             continue
@@ -83,16 +83,22 @@ def junctions(graph, sites, encode, boundaries):
             continue
         lon, lat = encode([xy])[0]
         hits = tree.query(Point(lon, lat), predicate='intersects')
-        if len(hits) == 0 or any(dist(xy, other) <= CLEARANCE for other in existing):
+        if len(hits) == 0:
             continue
         code = keys[min(hits)]
+        counts[code] += 1
+        if any(dist(xy, other) <= CLEARANCE for other in existing):
+            continue
         locations[node] = (shapes[code][0], code, xy, lon, lat)
-    return locations
+    clear = defaultdict(int)
+    for _, code, *_ in locations.values():
+        clear[code] += 1
+    return locations, counts, clear
 
 
 def analyze(grid, roads, network, boundaries):
     origins, sites, graph, snaps, encode = network
-    nodes = junctions(graph, sites, encode, boundaries)
+    nodes, counts, clear = junctions(graph, sites, encode, boundaries)
     owners, zero, paths = {}, set(), defaultdict(dict)
     rows = {}
     for zone, region in grid['regions'].items():
@@ -122,7 +128,8 @@ def analyze(grid, roads, network, boundaries):
                         paths[node][cell] = (route[0], route[1][::-1])
             if row['cells'] and not before:
                 zero.add(code)
-            rows[code] = dict(total=len(row['cells']), before=before, eligible=0, local=None)
+            rows[code] = dict(total=len(row['cells']), before=before, junctions=counts[code],
+                              clear=clear[code], eligible=0, local=None)
 
     existing = {grid['codes'][zone][i] for zone, rec in roads['regions'].items()
                 for i, (_, _, links) in enumerate(rec) if any(m <= LIMIT for _, m, _ in links)}

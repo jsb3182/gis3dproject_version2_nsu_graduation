@@ -1,13 +1,13 @@
 <script setup>
 import { computed, onMounted, onUnmounted } from 'vue'
-import { ChevronDown, Download, RefreshCw, Info, Play, Route, X } from '@lucide/vue'
+import { ChevronRight, MapPinPlus, ChevronDown, Download, RefreshCw, Info, Play, Route, X } from '@lucide/vue'
 import AccessPanel from './AccessPanel.vue'
 import { useAtlas } from './store.js'
 import { km, num } from './locations.js'
 import { hourlySummary } from './hourly.js'
 
 const props=defineProps({h:{type:Object,required:true}})
-const emit=defineEmits(['pick','fit','preview','simulate','info'])
+const emit=defineEmits(['pick','fit','preview','simulate','info','siting'])
 const atlas=useAtlas()
 const cfg=atlas.config
 const top=computed(()=>Math.max(1,...props.h.series.map(s=>s.total ?? 0)))
@@ -59,6 +59,7 @@ function save(csv,filename) {
     </div>
     <p v-else-if="h.status!=='ready'" class="hint" role="status">천안시 격자와 도로를 불러오는 중입니다.</p>
     <template v-else>
+      <button class="to-plan" @click="emit('siting')"><MapPinPlus :size="18"/>리별 대피소 추가 입지 비교<ChevronRight :size="16"/></button>
       <label class="select-field large">
         <select aria-label="천안시 구 선택" v-model="h.gu">
           <option value="">천안시 전체</option>
@@ -197,6 +198,9 @@ function save(csv,filename) {
 </template>
 
 <style scoped>
+.to-plan{display:flex;width:100%;justify-content:flex-start;gap:9px;padding:11px 12px;background:#eef3ff;color:#214cac;border-radius:9px;font-weight:650;margin:0 0 12px;font-size:14px}
+.to-plan svg:last-child{margin-left:auto}
+.to-plan:hover{background:#e0ebff}
 .hourly{font-variant-numeric:tabular-nums}
 .hourly h2{margin:0}
 .hourly .metric-top b{color:var(--ink);font-size:14px}

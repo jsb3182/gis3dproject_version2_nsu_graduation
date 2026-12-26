@@ -8,6 +8,7 @@ import {BASE, movementFrame, simulate} from '../src/atlas/simulation.js'
 import {validateDistricts} from '../src/atlas/districts.js'
 import {prepareHourly, validateSnapshot} from '../src/atlas/hourly.js'
 import {accessRoute, accessSeries} from '../src/atlas/roadAccess.js'
+import {prepareSiting, compareSiting, comparisonRoutes, comparisonFrame} from '../src/atlas/siting.js'
 import {HOURLY_API} from '../src/atlas/useHourly.js'
 import {releaseUrl} from './map-storage.mjs'
 import {probe} from './probe.mjs'
@@ -67,8 +68,8 @@ for (const [code,region] of Object.entries(regions)) {
   console.log(region.name,'도로 모의실험',result.tracks.length,'개 경로, 배정',result.assigned,'명')
 }
 
-const [grid,roads,snapshot] = await Promise.all(
-  ['grid','roads','latest'].map(path=>data(HOURLY_API+'/'+path+'?forceFunctionRegion=ap-northeast-2')))
+const [grid,roads,snapshot,siting] = await Promise.all(
+  ['grid','roads','latest','siting'].map(path=>data(HOURLY_API+'/'+path+'?forceFunctionRegion=ap-northeast-2')))
 const catalog = prepareHourly(grid,roads,sites)
 validateSnapshot(snapshot,catalog)
 const comparisons = accessSeries(catalog.rows,4)
@@ -86,3 +87,16 @@ assert.ok(!Object.hasOwn(grid,'subcells'))
 console.log('100m 원본과 대조한 하위 격자',snapshot.subgrid.count,'개, 관측 시각',snapshot.stamps.length,'개')
 assert.equal(catalog.codes.size,snapshot.coverage.reduce((sum,r)=>sum+r.grids,0))
 console.log('유동인구',catalog.rows.length,'개 구역,',catalog.codes.size,'개 격자, 공급 상태',snapshot.state)
+
+const plan = prepareSiting(catalog.rows,siting,sites)
+assert.equal(plan.areas.length,148)
+assert.equal(plan.areas.filter(r=>r.local!=null).length,122)
+for (const [mode,expected,restored] of [['selected',41,9],['spread',40,10]]) {
+  const r = compareSiting(plan,mode)
+  assert.deepEqual([r.n,r.before,r.after,r.zero,r.restored],[2218,27,expected,131,restored])
+  const paths = comparisonRoutes(plan,r)
+  const end = comparisonFrame(paths,600,true)
+  assert.deepEqual([end.previous,end.current],[27,expected])
+  assert.equal(r.pins.reduce((n,p)=>n+p.gain,0),r.gain)
+  console.log('천안시 법정리 입지 검증',mode,r.before,'→',end.current,'개 · 신규 연결 리',restored)
+}

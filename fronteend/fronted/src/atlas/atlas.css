@@ -324,3 +324,8 @@ dialog a{font-weight:600;font-size:13px}
 .mobility-result{font-size:12px;background:#f0f6fc;border-radius:7px;padding:9px 10px;margin-top:9px}
 .mobility-result b{color:#123f87}
 @media(max-width:480px){.progress-box{font-size:11px}.progress-box>div{gap:2px;flex-wrap:wrap}.layer-panel{max-height:calc(100% + 33dvh)}}
+
+.plan-key{gap:12px;flex-wrap:wrap;max-width:calc(100% - 32px)}
+.plan-key span{display:inline-flex;align-items:center;gap:5px;font-size:11px}
+.plan-key span i{border-radius:3px;width:11px;height:11px}
+@media(max-width:700px){.plan-key{gap:7px}.plan-key span{font-size:10px}}

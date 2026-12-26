@@ -4,6 +4,9 @@ import { BarChart3, Map as MapIcon, Route, Info, LocateFixed, Layers, Minus, Plu
   Building2, Users, Copy, Check, Play, Pause, RotateCcw, ChevronUp, ChevronDown, Box, MapPin, Navigation,
   Columns2, RotateCw, Axis3d, Crosshair, ExternalLink, Database, LoaderCircle, MessageSquareText, UserRound } from '@lucide/vue'
 import { useHourly, hourlyOrigin, localOrigin, HOURLY_API } from './useHourly.js'
+import { useSiting } from './useSiting.js'
+import { palette as planColors } from './siting.js'
+import SitingTimeline from './SitingTimeline.vue'
 import { useAtlas } from './store.js'
 import { km, num, distance, ground, HOME } from './locations.js'
 import { useDistricts, extentPoints } from './useDistricts.js'
@@ -21,6 +24,7 @@ import { communityMode } from '../api/community.js'
 const BuildingPanel = defineAsyncComponent(() => import('./BuildingPanel.vue'))
 const DistrictPanel = defineAsyncComponent(() => import('./DistrictPanel.vue'))
 const HourlyPanel = defineAsyncComponent(() => import('./HourlyPanel.vue'))
+const SitingPanel = defineAsyncComponent(() => import('./SitingPanel.vue'))
 const ResearchPanel = defineAsyncComponent(() => import('./ResearchPanel.vue'))
 const community = ref(), member = shallowRef(null)
 const showHourly = hourlyOrigin(location.origin)
@@ -33,8 +37,8 @@ const useNative = ref(!!nativeUrl)
 const nativeState = ref({terrain:'loading',model:'loading'})
 const buildingUrl = buildingEndpoint(tileEndpoint)
 const viewParam = new URLSearchParams(location.search).get('view')
-const directView = ['','#map','#sim','#analysis','#themes','#hourly'].includes(location.hash) && ['3d','split'].includes(viewParam)
-const basemap = ref(tileEndpoint ? (directView && !['#themes','#hourly'].includes(location.hash) ? 'aerial' : 'street') : 'osm')
+const directView = ['','#map','#sim','#analysis','#themes','#hourly','#siting'].includes(location.hash) && ['3d','split'].includes(viewParam)
+const basemap = ref(tileEndpoint ? (directView && !['#themes','#hourly','#siting'].includes(location.hash) ? 'aerial' : 'street') : 'osm')
 const globeBasemap=ref(tileEndpoint ? 'aerial' : 'osm')
 const globeImagery=computed(()=>mapSources(globeBasemap.value,tileEndpoint))
 const imagery = computed(() => mapSources(basemap.value, tileEndpoint))
@@ -55,11 +59,14 @@ const a = useAtlas()
 const districts = useDistricts(a)
 const h = useHourly(a)
 const hourly = computed(()=>a.tab==='hourly')
-const d = computed(()=>hourly.value ? h : districts)
-const thematic = computed(()=>a.tab==='themes' || hourly.value)
+const p = useSiting(a,h)
+const siting = computed(()=>a.tab==='siting')
+const comparingPlan = computed(()=>siting.value && p.preview!=null)
+const d = computed(()=>siting.value ? p : hourly.value ? h : districts)
+const thematic = computed(()=>a.tab==='themes' || hourly.value || siting.value)
 const replay = computed(()=>hourly.value ? h.result : a.tab==='sim' ? a.result : null)
 const routeView = computed(()=>hourly.value && h.research && h.preview && !!h.example)
-const playingView = computed(()=>routeView.value || !!replay.value?.tracks.length || a.tab==='sim')
+const playingView = computed(()=>comparingPlan.value || routeView.value || !!replay.value?.tracks.length || a.tab==='sim')
 if (directView) {
   a.mode = viewParam
   if (!location.hash || location.hash === '#map') a.focus = {...HOME,zoom:17}
@@ -114,6 +121,7 @@ function pick(site) {
 }
 function onPin(id) {
   dismiss()
+  if (siting.value && typeof id==='string' && id.startsWith('plan-')) return showPlan(Number(id.slice(5)))
   if (id) { a.selectedId = id; open.value = false }
 }
 function showCell(value) {
@@ -125,7 +133,7 @@ function showBuilding(value) {
   dismiss()
   showBuildings.value = true
   building.value = value
-  if (a.area && !hourly.value) d.value.load()
+  if (a.area && !hourly.value && !siting.value) d.value.load()
   open.value = false
 }
 function nearestSite(site) {
@@ -168,7 +176,29 @@ function fitDistrict() {
   if (hourly.value && h.observedPoints.length) map.value?.fitRegion(h.observedPoints,15)
   else map.value?.fitRegion(extentPoints(d.value.frame),16)
 }
+function changePlan(mode,code) {
+  dismiss()
+  p.setMode(mode,code)
+  if (a.mode==='3d') a.mode='split'
+  nextTick(fitDistrict)
+  open.value=true
+}
+async function showPlan(id) {
+  dismiss()
+  p.start(id)
+  if (p.preview==null) return
+  a.mode='split'
+  open.value=false
+  await nextTick()
+  const routes=p.routes.flatMap(r=>r.after.track.coords.map(([lon,lat])=>({lon,lat})))
+  if (routes.length) map.value?.fitRegion(routes,17,true)
+}
+function closePlan() {
+  p.close()
+  fitDistrict()
+}
 function selectDistrict(code) {
+  if (siting.value) return changePlan('local',code)
   dismiss()
   if (hourly.value) h.preview=false
   d.value.selected=code
@@ -186,7 +216,7 @@ function inspectDistrict(row) {
   open.value=false
 }
 watch(()=>[d.value.status,d.value.gu,d.value.town,d.value.level],()=>{if (thematic.value) nextTick(fitDistrict)})
-watch(()=>a.area,area=>{if(area && !hourly.value && (thematic.value || building.value)) districts.load()})
+watch(()=>a.area,area=>{if(area && !hourly.value && !siting.value && (thematic.value || building.value)) districts.load()})
 watch(()=>h.result,()=>{
   if (!hourly.value) return
   a.playing=false
@@ -214,7 +244,7 @@ function routeClock(fraction) {
 }
 watch(()=>h.gu,()=>{if(hourly.value) dismiss()})
 function chooseTab(id, update = true, fitArea = true) {
-  if (!tabs.some(t => t.id === id)) id = 'map'
+  if (!tabs.some(t => t.id === id) && !(showHourly && id==='siting')) id = 'map'
   if (update && location.hash !== '#' + id) history.pushState(null, '', '#' + id)
   if (id === a.tab) { dismiss(); open.value = true; return }
   a.playing = false
@@ -222,6 +252,7 @@ function chooseTab(id, update = true, fitArea = true) {
   hideLayers()
   dismiss()
   network.value = false
+  p.close()
   a.tab = id
   a.pinsVisible = a.gridVisible = true
   if (thematic.value) {
@@ -230,7 +261,7 @@ function chooseTab(id, update = true, fitArea = true) {
     if(a.mode==='3d') a.mode='split'
     open.value=false
     if (d.value.status==='ready') nextTick(fitDistrict)
-    else if (hourly.value || a.area) d.value.load()
+    else if (siting.value || hourly.value || a.area) d.value.load()
   } else if (fitArea) fit()
 }
 function restoreTab() {
@@ -358,7 +389,7 @@ onUnmounted(() => {
         <img src="/shelter.svg" width="34" height="38" alt="">대피지도
       </a>
       <nav aria-label="주 메뉴">
-        <button v-for="t in tabs" :key="t.id" @click="chooseTab(t.id)" :aria-current="a.tab === t.id ? 'page' : undefined">
+        <button v-for="t in tabs" :key="t.id" @click="chooseTab(t.id)" :aria-current="a.tab === t.id || (t.id==='hourly' && siting) ? 'page' : undefined">
           <component :is="t.icon" :size="18"/>{{t.title}}
         </button>
       </nav>
@@ -378,11 +409,12 @@ onUnmounted(() => {
           <component :is="open ? ChevronDown : ChevronUp" :size="15"/>
         </button>
         <div v-if="a.loading" class="empty"><LoaderCircle class="spinner"/>시설 정보를 불러오는 중입니다.</div>
-        <div v-else-if="a.failed || (!isMap && !hourly && a.simulationError)" class="empty">
+        <div v-else-if="a.failed || (!isMap && !hourly && !siting && a.simulationError)" class="empty">
           자료를 불러오지 못했습니다.<button class="secondary" @click="a.load">다시 시도</button>
         </div>
         <SearchPanel v-else-if="isMap" @fit="fit" @locate="requestLocation" @pick="pick" @expand="open = true"/>
-        <HourlyPanel v-else-if="hourly" :h="h" @pick="selectDistrict" @preview="routePreview(h.example,false)"
+        <SitingPanel v-else-if="siting" :p="p" @mode="changePlan" @preview="showPlan" @fit="closePlan" @back="chooseTab('hourly')"/>
+        <HourlyPanel v-else-if="hourly" @siting="chooseTab('siting')" :h="h" @pick="selectDistrict" @preview="routePreview(h.example,false)"
           @simulate="routePreview()" @fit="fitDistrict" @info="info.showModal()"/>
         <DistrictPanel v-else-if="thematic && a.area" :d="d" @pick="selectDistrict" @fit="fitDistrict" @building="inspectDistrict" @info="info.showModal()"/>
         <ResearchPanel v-else-if="a.area" @themes="chooseTab('themes')" @preview="routePreview()" @simulate="chooseTab('sim')" @info="info.showModal()"/>
@@ -396,8 +428,8 @@ onUnmounted(() => {
           :native-url="nativeUrl" :use-native="useNative" @native-state="nativeState = $event"
           :building-url="buildingUrl" :show-buildings="showBuildings" :active-building="building"
           @building="showBuilding" @building-state="buildingState = $event"
-          :movements="hourly ? h.movements : a.movements" :tracks="hourly ? h.tracks : a.tracks"
-          :show-shelters="a.pinsVisible" @view="a.view = $event" @select="onPin" @stack="showStack" @cell="showCell"
+          :movements="siting ? p.movements : hourly ? h.movements : a.movements" :tracks="siting ? p.tracks : hourly ? h.tracks : a.tracks"
+          :show-shelters="siting || a.pinsVisible" @view="a.view = $event" @select="onPin" @stack="showStack" @cell="showCell"
           @error="a.mode = '2d'; notify($event)"/>
         <div class="map-top">
           <div class="mode-control floating">
@@ -433,7 +465,7 @@ onUnmounted(() => {
               <button @click="map.orient(null,47)">기본</button>
               <button @click="map.orient(null,80)">위에서</button>
             </div>
-            <label v-if="playingView && !routeView" class="switch-label"><input type="checkbox" v-model="a.showMovements">배정 경로와 이동 그룹</label>
+            <label v-if="playingView && !routeView && !siting" class="switch-label"><input type="checkbox" v-model="a.showMovements">배정 경로와 이동 그룹</label>
             <label v-if="!isMap && !thematic" class="switch-label"><input type="checkbox" v-model="a.gridVisible" @change="network = false; cell = null">모의 인구 격자</label>
             <label v-if="!thematic" class="switch-label"><input type="checkbox" v-model="network" @change="a.gridVisible = !network; cell = null">기존 거리 계산 근거</label>
             <small v-if="!thematic">기존 GeoServer 격자는 종전 거리 모형을 비교하는 자료입니다. 현재 도로 배정 결과는 모의 인구 격자에서 확인하세요.</small>
@@ -458,8 +490,8 @@ onUnmounted(() => {
         </div>
         <div class="map-badges">
           <span v-if="isMap" class="floating"><MapPin :size="17"/>전국 민방위 대피시설 <b>{{ num(a.shelters.length) }}곳</b></span>
-          <span v-else-if="thematic" class="floating"><MapPinned :size="16"/>{{d.current?.name || d.scope}} <b>{{hourly && !h.research && h.counts ? h.hour+'시 ' : ''}}{{d.layer.meta.title}}</b></span>
-          <span v-else-if="a.area" class="floating"><Route :size="17"/>{{a.area.name}} <b>연구용 모의 인구</b></span>
+          <span v-else-if="thematic && d.layer" class="floating"><MapPinned :size="16"/>{{d.current?.name || d.scope}} <b>{{hourly && !h.research && h.counts ? h.hour+'시 ' : ''}}{{d.layer.meta.title}}</b></span>
+          <span v-else-if="!thematic && a.area" class="floating"><Route :size="17"/>{{a.area.name}} <b>연구용 모의 인구</b></span>
           <button v-if="a.location" class="floating" @click="a.location = null"><Crosshair :size="15"/>내 위치 해제 <X :size="14"/></button>
         </div>
         <div v-if="detail" class="detail floating" :class="{'building-info':building}">
@@ -502,7 +534,15 @@ onUnmounted(() => {
           <b>{{a.tab === 'sim' ? '미도착' : '미배정'}} 비율</b>
           <span>0%</span><i v-for="c in GRID_COLORS" :key="c" :style="{background: c}"></i><span>100%</span>
         </div>
-        <div v-if="thematic && d.status==='ready' && a.mode!=='3d'" :class="['legend','floating','thematic-key',{raised:playingView}]">
+        <div v-if="siting && p.result" :class="['legend','floating','plan-key',{raised:comparingPlan}]">
+          <span v-if="a.mode!=='3d'"><i :style="{background:planColors.zero}"></i>연결 없음</span>
+          <span v-if="a.mode!=='3d'"><i :style="{background:planColors.served}"></i>연결 있음</span>
+          <span v-if="a.mode!=='3d' && p.after"><i :style="{background:planColors.gain}"></i>개선</span>
+          <span v-if="p.after"><i style="background:#6343ac"></i>후보</span>
+          <span v-if="!p.after && comparingPlan"><i style="background:#985016"></i>시간 내 경로 없음</span>
+          <span v-if="a.mode==='3d' && !p.after && !comparingPlan">설치 전 · 10분 기준</span>
+        </div>
+        <div v-else-if="thematic && d.status==='ready' && a.mode!=='3d'" :class="['legend','floating','thematic-key',{raised:playingView}]">
           <div><b>{{d.layer.meta.title}}</b><span v-if="d.metric!=='heat'">{{d.layer.meta.unit}}</span><span v-else>상대 밀도</span>
             <span class="empty-swatch"><i :style="{background:noData}"></i>자료 없음</span></div>
           <template v-if="d.metric==='heat'">
@@ -517,7 +557,7 @@ onUnmounted(() => {
           </div>
           <div v-else>{{d.layer.areas.some(r=>r.value!=null) ? '범위 내 최댓값 0' : '분석 자료 없음'}}</div>
         </div>
-        <button v-if="thematic && a.mode==='3d'" :class="['legend','floating',{raised:playingView}]" @click="a.mode='split'">2D 주제도 함께 보기</button>
+        <button v-if="thematic && !siting && a.mode==='3d'" :class="['legend','floating',{raised:playingView}]" @click="a.mode='split'">2D 주제도 함께 보기</button>
         <div v-if="network" :class="['legend','floating',{raised: a.tab === 'sim'}]">
           <b>거리 계산</b><i style="background:#156e92"></i><span>도로망 근사</span>
           <i style="background:#bf641d"></i><span>직선거리 보정</span>
@@ -530,7 +570,8 @@ onUnmounted(() => {
           <span v-if="hasGlobe && !useNative && showBuildings && buildingState.count">건물 층당 {{METERS_PER_FLOOR}}m 추정</span>
           <span v-if="showBuildings && a.view.zoom>=14 && !building">건물을 눌러 분석</span>
         </div>
-        <div v-if="routeView" class="timeline floating">
+        <SitingTimeline v-if="comparingPlan" :p="p" @close="closePlan"/>
+        <div v-else-if="routeView" class="timeline floating">
           <button class="play" @click="toggleRoute" :aria-label="h.running ? '경로 일시 정지' : '경로 재생'">
             <component :is="h.running ? Pause : Play" :size="18" fill="currentColor"/>
           </button>

@@ -10,14 +10,14 @@ export const HOURLY_API=PROJECT+'/functions/v1/atlas-hourly'
 export const localOrigin=origin=>/^http:\/\/(?:127\.0\.0\.1|localhost):(?:5173|4173|5397)$/.test(origin)
 export const hourlyOrigin=origin=>origin===HOST || localOrigin(origin)
 
-async function read(path) {
+export async function readHourly(path) {
   const res=await fetch(HOURLY_API+'/'+path+'?forceFunctionRegion=ap-northeast-2',
     {credentials:'omit',signal:AbortSignal.timeout(25000)})
   if (!res.ok) throw Error('자료 조회 오류')
   return res.json()
 }
 
-export function useHourly(a,request=read) {
+export function useHourly(a,request=readHourly) {
   const status=ref('idle'), catalog=shallowRef(null), manifest=shallowRef(null)
   const gu=ref(''), selected=ref(''), preview=ref(false)
   const day=shallowRef({}), date=ref(''), hour=ref('')

@@ -13,7 +13,7 @@ const a=useAtlas()
 const info=computed(()=>describeBuilding(props.building))
 const around=computed(()=>surrounding(info.value.point,a.shelters,a.closed))
 const area=computed(()=>containingArea(info.value.point,props.rows))
-const hourly=computed(()=>a.tab==='hourly')
+const hourly=computed(()=>a.tab==='hourly' || a.tab==='siting')
 const local=computed(()=>hourly.value ?
   containingCell(info.value.point,props.observed ? [{stats:props.observed}] : [],null) :
   containingCell(info.value.point,
