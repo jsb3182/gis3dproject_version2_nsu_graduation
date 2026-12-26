@@ -149,7 +149,7 @@ Supabase의 `shelter-atlas` 프로젝트에서 Edge Function Secrets를 설정�
 
 ## 공개 API와 전처리
 
-Supabase `shelter-atlas`의 `atlas-hourly` 함수는 공개 집계만 읽는다. [상태](https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly/status)에서 `stamps`와 `source`를 확인한다. `/grid`는 법정구역과 코드, `/roads`는 좌표순 경로, `/hours/YYYY-MM-DD/HH`는 한국 시각의 집계를 반환한다. 없는 시각은 HTTP 404와 `no_observations`로 응답한다. CORS는 공개 자료의 접근 권한을 대신하지 않는다. 공개 지도는 `ATLAS_HOSTING_ORIGIN`에 지정한 출처에서 집계를 조회한다. 배경·지형·건물은 전용 브이월드 함수에서 가져온다. `atlas-hourly` 하위의 지도 요청 경로는 로컬 전용이다.
+Supabase `shelter-atlas`의 `atlas-hourly` 함수는 공개 집계만 읽는다. [상태](https://ftmeorpmpdjklymzvnha.supabase.co/functions/v1/atlas-hourly/status)에서 `stamps`와 `source`를 확인한다. `/grid`는 법정구역과 코드, `/roads`는 좌표순 경로, `/siting`은 법정리 추가 후보와 전후 비교 자료, `/hours/YYYY-MM-DD/HH`는 한국 시각의 집계를 반환한다. 없는 시각은 HTTP 404와 `no_observations`로 응답한다. CORS는 공개 자료의 접근 권한을 대신하지 않는다. 공개 지도는 `ATLAS_HOSTING_ORIGIN`에 지정한 출처에서 집계를 조회한다. 배경·지형·건물은 전용 브이월드 함수에서 가져온다. `atlas-hourly` 하위의 지도 요청 경로는 로컬 전용이다.
 
 공개 기준을 다시 생성할 때는 저장소 루트에서 다음을 실행한다. `--source`를 지정하면 기존 브이월드 경계 응답 폴더를 읽고 생략하면 경계 API에 요청한다. 원본 파일과 주소는 각 환경에 맞게 설정한다.
 
@@ -168,7 +168,7 @@ try {
 } finally { Pop-Location }
 ```
 
-시간대별 인구는 배포용 파일에서 읽지 않는다. Python의 이전 방식으로 만든 `hours.json`도 함수에 포함하지 않는다. 지도용 데이터는 `supabase/functions/atlas-hourly/assets/` 아래의 `grid.json`, `roads.json`, `subcells.json` 세 개이며 Git 추적에서 제외한다. 기존 격자와 도로가 검증된 상태에서 대응표만 다시 만들 때는 python 폴더에서 `python -m webgis.finegrid --grid $grid`를 실행한다. 다음 절차는 데이터·API 갱신에만 사용한다. Firebase나 GitHub Pages를 갱신할 필요가 없다.
+시간대별 인구는 배포용 파일에서 읽지 않는다. Python의 이전 방식으로 만든 `hours.json`도 함수에 포함하지 않는다. 지도용 데이터는 `supabase/functions/atlas-hourly/assets/` 아래의 `grid.json`, `roads.json`, `subcells.json`과 [추가 입지 분석](WebGIS-천안시-대피소-추가입지.md)에서 생성한 `siting.json` 네 개이며 Git 추적에서 제외한다. 기존 격자와 도로가 검증된 상태에서 대응표만 다시 만들 때는 python 폴더에서 `python -m webgis.finegrid --grid $grid`를 실행한다. 다음 절차는 데이터·API 갱신에만 사용한다. Firebase나 GitHub Pages를 갱신할 필요가 없다.
 
 ```powershell
 $ref = 'ftmeorpmpdjklymzvnha'

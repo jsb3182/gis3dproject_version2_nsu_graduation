@@ -30,15 +30,13 @@ def count(row):
     return f"{row['within']:,}개"
 
 
-class Report:
-    def __init__(self, data):
+class ReportLayout:
+    def __init__(self, data, title, filename):
         self.data = data
         self.areas = data['areas']
-        self.city = data['sensitivity']['4']
-        self.groups = sorted(data['groups'], key=lambda row: row['name'])
-        self.c = canvas.Canvas(str(OUT / '천안시-대피소-도로접근성-연구.pdf'), pagesize=A4,
-                               pageCompression=1, lang='ko-KR')
-        self.c.setTitle('천안시 민방위 대피소 도로 접근성 연구')
+        self.title = title
+        self.c = canvas.Canvas(str(OUT / filename), pagesize=A4, pageCompression=1, lang='ko-KR')
+        self.c.setTitle(title)
         self.c.setAuthor('대피지도 | 천안 연구')
         self.c.setSubject('500m 격자와 표준노드링크로 비교한 법정리·동의 연결률')
 
@@ -79,7 +77,7 @@ class Report:
         self.text(L, 99, title, 24, INK, True)
         self.text(L, 124, subtitle, 11, MUTED)
         self.line(792)
-        self.text(L, 812, '천안시 민방위 대피소 도로 접근성 연구     /     2026. 12.     /     연구용 공간 분석', 8.5, MUTED)
+        self.text(L, 812, self.title + '     /     2026. 12.     /     연구용 공간 분석', 8.5, MUTED)
         self.text(R, 812, f'{number}   /   4', 9, TEAL, True, 'right')
 
     def table(self, top, titles, xs, rows, step=30, highlight=None):
@@ -127,6 +125,13 @@ class Report:
         self.c.line(x+13, H-y-17, x+16, H-y-23)
         self.line(y+h-10, x+6, x+6+scale*5/111.2, INK, 1.5)
         self.text(x+6, y+h+1, '약 5km', 7.5, MUTED)
+
+
+class Report(ReportLayout):
+    def __init__(self, data):
+        super().__init__(data, '천안시 민방위 대피소 도로 접근성 연구', '천안시-대피소-도로접근성-연구.pdf')
+        self.city = data['sensitivity']['4']
+        self.groups = sorted(data['groups'], key=lambda row: row['name'])
 
     def summary(self):
         base, long = self.city['10'], self.city['20']
@@ -295,10 +300,14 @@ class Report:
         self.c.save()
 
 
-def main():
+def register_fonts():
     folder = Path(os.environ.get('ATLAS_FONT_DIR', 'C:/Windows/Fonts'))
     for name, file in [('Korean', 'malgun.ttf'), ('KoreanB', 'malgunbd.ttf')]:
         pdfmetrics.registerFont(TTFont(name, str(folder / file)))
+
+
+def main():
+    register_fonts()
     data = json.loads(subprocess.check_output(['node', 'scripts/cheonan-access.mjs'], cwd=FRONT))
     OUT.mkdir(parents=True, exist_ok=True)
     Report(data).save()
