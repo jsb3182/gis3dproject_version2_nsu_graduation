@@ -2,7 +2,7 @@ import { atlasOrigin } from '../_shared/atlas-origin.mjs'
 
 // 공간 자료와 인구 집계는 별도 응답으로 제공한다. 미등록·미관측·오류는 모두 수요 계산에서 제외한다.
 export const local=/^http:\/\/(?:127\.0\.0\.1|localhost):(?:5173|4173|5397)$/
-export function hourlyAPI(grid,roads,readFeed,hosting,siting=null,residents=null) {
+export function hourlyAPI(grid,roads,readFeed,hosting,siting=null,residents=null,relief=null) {
   const {subcells,...publishedGrid}=grid
   const names=Object.keys(grid.codes)
   const subgrid=subcells ? {size:100,count:subcells.size,perCell:25} : undefined
@@ -25,7 +25,8 @@ export function hourlyAPI(grid,roads,readFeed,hosting,siting=null,residents=null
     if(url.search && url.search!=='?forceFunctionRegion=ap-northeast-2') return reply({error:'query'},400)
     const path=url.pathname.replace(/^\/(?:functions\/v1\/)?atlas-hourly(?=\/|$)/,'')
     // 주민등록 기반 모형을 시간대별 관측 피드에 섞지 않는다.
-    const spatial = new Map([['/grid', publishedGrid], ['/roads', roads], ['/siting', siting], ['/residents', residents]])
+    const spatial = new Map([['/grid', publishedGrid], ['/roads', roads], ['/siting', siting],
+      ['/residents', residents], ['/relief', relief]])
     if(spatial.get(path)){
       headers['Cache-Control']='public, max-age=300'
       return reply(spatial.get(path))

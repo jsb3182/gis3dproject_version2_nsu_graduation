@@ -19,6 +19,17 @@ test('상주인구 분석은 시간대별 피드와 독립된 읽기 전용 응�
   assert.equal((await api(req('residents','GET','https://test.invalid'))).status,403)
 })
 
+test('건물·화재·경사 통합안과 기존 상주인구 결과를 서로 덮어쓰지 않는다',async()=>{
+  const flat={version:1}, relief={version:2,speeds:[4/3.6,.85]}
+  const api=hourlyAPI(grid,roads,()=>assert.fail('관측 요청 금지'),undefined,null,flat,relief)
+  assert.deepEqual(await (await api(req('relief?forceFunctionRegion=ap-northeast-2'))).json(),relief)
+  assert.deepEqual(await (await api(req('residents'))).json(),flat)
+  assert.equal((await serve()(req('relief'))).status,404)
+  assert.equal((await api(req('relief','POST'))).status,405)
+  assert.equal((await api(req('relief?file=ledger'))).status,400)
+  assert.equal((await api(req('relief','GET','https://test.invalid'))).status,403)
+})
+
 test('공개 관측 자료가 없을 때 시간별 0명이나 임의 인원을 반환하지 않는다',async()=>{
   const api=serve()
   const info=await (await api(req('status'))).json()
