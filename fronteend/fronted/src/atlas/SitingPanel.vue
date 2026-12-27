@@ -7,7 +7,7 @@ import ResidentStudy from './ResidentStudy.vue'
 import { residentsCsv } from './residents.js'
 
 const props=defineProps({p:{type:Object,required:true}})
-const emit=defineEmits(['back','mode','preview','fit'])
+const emit=defineEmits(['back','mode','preview','fit','example'])
 const model=computed(()=>props.p.study?.model)
 const results=computed(()=>props.p.result)
 const scores=computed(()=>props.p.mode==='spread' ? model.value.spreadScores : model.value.scores)
@@ -50,10 +50,11 @@ function exportCsv() {
     <div v-else-if="p.weighted && p.populationState==='error'" class="empty" role="alert">
       상주인구와 보행 경로를 불러오지 못했습니다.
       <button class="secondary" @click="p.loadResidents()">다시 불러오기</button>
+      <a href="?study=relief#siting">기존 격자·경사 모형 열기</a>
     </div>
     <p v-else-if="!results" class="hint" role="status">천안시 법정리와 후보 경로를 확인하고 있습니다.</p>
     <ResidentStudy v-else-if="p.weighted" :p="p" @mode="(m,code)=>emit('mode',m,code)"
-      @preview="id=>emit('preview',id)" @fit="emit('fit')" @export="exportCsv"/>
+      @preview="id=>emit('preview',id)" @fit="emit('fit')" @example="emit('example')" @export="exportCsv"/>
     <template v-else>
       <label class="select-field large">
         <select aria-label="법정리 단독 검토" :value="p.selected"

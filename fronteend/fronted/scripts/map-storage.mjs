@@ -52,7 +52,7 @@ function files(url) {
   return entries
 }
 
-async function openBucket(key) {
+export async function openBucket(key) {
   if (!/^(?:sb_secret_[\w-]{20,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)$/.test(key)) throw Error('Storage 배포 권한 확인 실패')
   const {storage} = createClient(PROJECT,key,{
     auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},

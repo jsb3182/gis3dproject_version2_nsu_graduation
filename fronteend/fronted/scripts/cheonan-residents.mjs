@@ -8,8 +8,9 @@ const read = path => JSON.parse(readFileSync(new URL(path, root), 'utf8'))
 const asset = key => read('supabase/functions/atlas-hourly/assets/'+key+'.json')
 const shelters = read('fronteend/fronted/public/data/shelters.json')
 const {rows} = prepareHourly(asset('grid'), asset('roads'), shelters)
-const timed = process.argv.includes('--relief')
-const study = prepareResidents(rows, asset(timed?'relief':'residents'), shelters)
+const detailed=process.argv.includes('--homes')
+const timed = detailed || process.argv.includes('--relief')
+const study = prepareResidents(rows,detailed ? read('.tmp/atlas-homes/homes.json') : asset(timed?'relief':'residents'),shelters)
 const {plans, cells, model, options:choices} = study
 const keys = Object.keys(choices)
 const columns = keys.map(k => choices[k].label)
@@ -35,20 +36,30 @@ const header = ['GRID_CD','법정리코드','격자중심경도','격자중심�
   ...columns.map(name => name+' 설치 후')]
 const grid = [header]
 if(timed) header.push('65세 이상 추정인구')
+if(detailed) {
+  header.splice(0,4,'연구용 번호 또는 격자','법정리코드','대표점 경도','대표점 위도')
+  header.push('출발점 구분','기존 일반 최단초','기존 고령 최단초',...columns.flatMap(k=>[k+' 일반 최단초',k+' 고령 최단초']))
+}
 for (const c of cells.values()) {
   const count = map => c.people == null ? '' : (map.get(c.code) ?? 0)
   grid.push([c.code, c.owner, c.lon, c.lat, model.registration, c.people, count(plans.people.existing),
     ...keys.map(k => count(plans[k].assigned))])
   if(timed) grid.at(-1).push(c.older)
+  if(detailed) {
+    const pair=t=>t?t.map(tick=>tick/100):['','']
+    const base=model.nearest[c.code]
+    grid.at(-1).push(c.kind?'주거동':'보완 격자',...pair(base),...keys.flatMap(k=>pair(model.plans[k].nearest[c.code]??base)))
+  }
 }
 
 const output = new URL('output/pdf/', root)
 mkdirSync(output, {recursive:true})
-const prefix = timed?'천안시-경사보정-':'천안시-상주인구-'
+const prefix = detailed?'천안시-건물기반-':timed?'천안시-경사보정-':'천안시-상주인구-'
 const save = (filename, contents) => writeFileSync(new URL(prefix+filename, output), contents)
 const csv = rows => '\uFEFF'+rows.map(row=>row.join(',')).join('\r\n')+'\r\n'
 save('설치전후.csv', residentsCsv(study))
-save('500m.csv', csv(grid))
+save(detailed?'출발지별시간.csv':'500m.csv', csv(grid))
+if(detailed) save('상세분석.json',JSON.stringify(model))
 save('후보지.geojson', JSON.stringify({
   type:'FeatureCollection', attribution:model.attribution, features:[...sites.values()]
 }, null, 2)+'\n')
@@ -67,12 +78,12 @@ if (timed) {
       p.older,p.fair,p.exposure.toFixed(2),(model.plans[k].scores[3]/6000).toFixed(2)])
     for(const [code,n,id,meters,start,road,group,ticks,ascent] of model.plans[k].routes) {
       const pin=p.candidates.get(id)
-      features.push({type:'Feature',properties:{배치안:name,후보:pin.area,GRID_CD:code,연령:group?'65세 이상':'65세 미만',
+      features.push({type:'Feature',properties:{배치안:name,후보:pin.area,[detailed?'출발번호':'GRID_CD']:code,연령:group?'65세 이상':'65세 미만',
         배정인원:n,연결포함거리m:meters,누적상승m:ascent,도착초:ticks.at(-1)/100,좌표별누적초:ticks.map(t=>t/100)},
-        geometry:{type:'LineString',coordinates:[start,...road,[pin.lon,pin.lat]]}})
+        geometry:{type:'LineString',coordinates:[start,...(detailed?road.map(i=>model.vertices[i]):road),[pin.lon,pin.lat]]}})
     }
   }
   save('배치안.csv',csv(summary))
   save('신규경로.geojson',JSON.stringify({type:'FeatureCollection',attribution:model.attribution,features})+'\n')
 }
-console.log('법정리', plans.people.areas.length, '격자', cells.size, '후보 교차점', sites.size)
+console.log('법정리', plans.people.areas.length, '출발점', cells.size, '후보 교차점', sites.size)

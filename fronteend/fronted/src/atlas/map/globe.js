@@ -3,10 +3,12 @@ import { TILE_URL, WORLD_RESOLUTION, clampZoom, splitPins, wheelStep, zoomAround
 import { terrainGrid } from './terrainGrid.js'
 import { nativeLayers } from './vworld3d.js'
 import { buildingLayer } from './globeBuildings.js'
+import { drawRoofPoints, homeAt, roofProbe, visibleHomes } from './homeLayer.js'
+import { routeLines } from './routeLines.js'
 import coverage from './network.json'
 import { VWorldBounds } from './basemap.js'
 
-export async function createGlobe(element, onView, onSelect, onCell, onBuilding, onNetworkError, onImageryError, wms, endpoint, onState, onFootprint) {
+export async function createGlobe(element, onView, onSelect, onCell, onBuilding, onNetworkError, onImageryError, wms, endpoint, onState, onFootprint, onHome, onRoof) {
   const base = import.meta.env.BASE_URL + 'cesium/'
   window.CESIUM_BASE_URL = base
   if (!document.querySelector('[data-atlas-cesium]')) {
@@ -85,6 +87,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     },420)
   }
   const native = nativeLayers(C,scene,endpoint,onState,onSurface)
+  const probe = roofProbe(native.roof,onRoof)
   // 건물의 명암은 접속 시각에 따른 태양 위치에 영향을 받지 않도록 고정한다.
   scene.light = new C.DirectionalLight({direction:new C.Cartesian3(0.9, -0.4, -0.6)})
   scene.globe.baseColor = C.Color.fromCssColorString('#dce6ef')
@@ -106,41 +109,47 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
   // 격자는 시각별로 갱신하고, 대피소는 카메라와 시설 조건이 바뀔 때만 다시 묶는다.
   const trails = []
   const travellers = scene.primitives.add(new C.PointPrimitiveCollection())
+  const roofs = scene.primitives.add(new C.PointPrimitiveCollection())
+  let homes = []
   const points = scene.primitives.add(new C.PointPrimitiveCollection())
   const labels = scene.primitives.add(new C.LabelCollection())
   let previousMovements,previousTracks
   function updateTracks(tracks) {
     if (tracks === previousTracks) return
     previousTracks = tracks
-    for (const trail of trails.splice(0)) entities.remove(trail)
-    const line = (coords,access=false,added=false) => {
-      const positions = coords.map(([x,y])=>point(x,y,3))
-      if (positions.length < 2 || positions.every(p=>C.Cartesian3.equals(p,positions[0]))) return
+    for (const trail of trails.splice(0)) scene.primitives.remove(trail)
+    for (const [kind,lines] of Object.entries(routeLines(tracks))) {
+      if (!lines.length) continue
+      const access = kind==='access'
+      const geometryInstances = lines.map(coords=>new C.GeometryInstance({
+        geometry:new C.PolylineGeometry({
+          positions:coords.map(([x,y])=>point(x,y,3)),arcType:C.ArcType.NONE,
+          width:access ? 2.5 : 4.5,vertexFormat:C.PolylineMaterialAppearance.VERTEX_FORMAT
+        })
+      }))
       // 3D 건물 뒤의 경로는 옅게 표시하되 출발·도착 연결선은 점선으로 유지한다.
-      const tint = color(access ? '#cb5413' : added ? '#6343ac' : '#006e79')
-      const dash = color => new C.PolylineDashMaterialProperty({color,dashLength:12})
-      const faint = tint.withAlpha(0.55)
-      trails.push(entities.add({polyline:{
-        positions, arcType:C.ArcType.NONE, width:access ? 2.5 : 4.5,
-        material:access ? dash(tint) : new C.PolylineOutlineMaterialProperty({
-          color:tint,outlineWidth:1.5,outlineColor:C.Color.WHITE.withAlpha(.82)
-        }),
-        depthFailMaterial:access ? dash(faint) : faint
-      }}))
-    }
-    for (const {track,added} of tracks) {
-      line(track.road,false,added)
-      track.access.forEach(pair=>line(pair,true))
+      const tint = color(access ? '#cb5413' : kind==='added' ? '#6343ac' : '#006e79')
+      const appearance = hidden=>new C.PolylineMaterialAppearance({
+        material:access
+          ? C.Material.fromType(C.Material.PolylineDashType,{color:hidden ? tint.withAlpha(.55) : tint,dashLength:12})
+          : C.Material.fromType(C.Material.PolylineOutlineType,{color:hidden ? tint.withAlpha(.55) : tint,
+            outlineWidth:1.5,outlineColor:C.Color.WHITE.withAlpha(hidden ? 0 : .82)})
+      })
+      trails.push(scene.primitives.add(new C.Primitive({
+        geometryInstances,appearance:appearance(false),depthFailAppearance:appearance(true),allowPicking:false
+      })))
     }
   }
   function updateMovements(groups) {
     if (groups === previousMovements) return
     previousMovements = groups
-    travellers.removeAll()
-    for (const {lon,lat,people,status,senior} of groups) {
+    if (groups.length!==travellers.length) travellers.removeAll()
+    for (const [index,{lon,lat,people,status,senior}] of groups.entries()) {
       const tint=status==='waiting' ? '#985016' : senior ? '#bc460a' : status==='added' ? '#6343ac' : '#006776'
-      travellers.add({position:point(lon,lat,5),color:color(tint),disableDepthTestDistance:Infinity,
-        pixelSize:people==null ? 10 : people < 100 ? 7 : people < 500 ? 10 : 13,outlineColor:C.Color.WHITE,outlineWidth:1.5})
+      const dot = travellers.get(index) || travellers.add({disableDepthTestDistance:Infinity,outlineColor:C.Color.WHITE,outlineWidth:1.5})
+      dot.position = point(lon,lat,5)
+      dot.color = color(tint)
+      dot.pixelSize = people==null ? 10 : people < 100 ? 7 : people < 500 ? 10 : 13
     }
   }
   const grid = terrainGrid(C,viewer.imageryLayers)
@@ -189,9 +198,14 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     updateTracks(input.tracks)
     updateMovements(input.movements)
     scene.requestRender()
-    const signature = [lastView, shelters, selectedId, closedIds, showShelters, userLocation]
+    const signature = [lastView, shelters, selectedId, closedIds, showShelters, userLocation,
+      input.homes, input.activeHomeId, input.showBuildings, input.useNative, width, height]
     if (signature.every((part, index) => part === previousPins[index])) return
     previousPins = signature
+    homes = visibleHomes(input.homes,lastView,width,height,true)
+    const selectedHome = input.useNative && input.showBuildings ? homes.find(h=>h.id===input.activeHomeId) : null
+    probe.update(input.homes,input.activeHomeId,selectedHome,lastView)
+    drawRoofPoints(C,roofs,point,homes,input.activeHomeId,input.showBuildings)
     points.removeAll()
     labels.removeAll()
     const step = 360 * 42 / (256 * 2 ** lastView.zoom)
@@ -281,12 +295,18 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
   viewer.screenSpaceEventHandler.setInputAction(e => {
     const picked = scene.pick(e.position)
     const target = picked?.id
-    if (target?.group) onSelect(target.group)
-    else if (target?.building) onBuilding(target.building)
+    if (target?.group) return onSelect(target.group)
+    if (target?.home) return onHome(target.home)
+    const surface = (target?.building || native.owns(picked)) && scene.pickPositionSupported && scene.pickPosition(e.position)
+    if (surface && homes.length) {
+      const p = C.Cartographic.fromCartesian(surface)
+      const home = homeAt(homes,C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude))
+      if (home) return onHome(home)
+    }
+    if (target?.building) onBuilding(target.building)
     else if (native.owns(picked)) {
       const ray=camera.getPickRay(e.position)
-      const hit = (scene.pickPositionSupported && scene.pickPosition(e.position)) ||
-        (ray && scene.globe.pick(ray,scene))
+      const hit = surface || (ray && scene.globe.pick(ray,scene))
       if (hit) {
         const location = C.Cartographic.fromCartesian(hit)
         // 화면에서 누른 벽면 높이를 건물 높이로 오인하지 않도록 같은 경위도의 모형 표면을 따로 잰다.
@@ -311,7 +331,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     }
   }, C.ScreenSpaceEventType.LEFT_CLICK)
   const overlay = []
-  function highlight(building) {
+  function highlight(building,isHome=false) {
     for (const previous of overlay.splice(0)) entities.remove(previous)
     for (const [outer,...holes] of building?.polygons || []) {
       const coords = ring => C.Cartesian3.fromDegreesArray(ring.slice(0,-1).flat())
@@ -319,7 +339,8 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
         hierarchy:new C.PolygonHierarchy(coords(outer),holes.map(h=>new C.PolygonHierarchy(coords(h)))),
         material:color('#ff861b').withAlpha(.72),classificationType:C.ClassificationType.BOTH
       }})
-      entity.building = building
+      if (isHome) entity.home = building
+      else entity.building = building
       overlay.push(entity)
     }
     scene.requestRender()
@@ -333,6 +354,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     resize.disconnect()
     scene.canvas.removeEventListener('wheel',onWheel,true)
     clearTimeout(terrainTimer)
+    probe.clear()
     native.destroy()
     cancelAnimationFrame(pending)
     viewer.destroy()

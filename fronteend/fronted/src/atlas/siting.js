@@ -110,7 +110,16 @@ export function comparisonRoutes(study,result,focus=null) {
     if(ticks) track.lengths=ticks
     return {id,meters,duration:ticks ? ticks.at(-1)/100 : meters*.9,added:study.candidates.has(id),track}
   }
-  return samples.map(({origin,old,next,people,senior})=>{
+  return samples.flatMap(({origin,old,next,people,senior,bins})=>{
+    if(bins) {
+      // 공개 경로는 공통 도착 구간의 예시다. 도착 집계는 원래 5초 구간을 그대로 따른다.
+      const shared=route(origin,next)
+      shared.track.access=shared.track.access.slice(1)
+      return bins.map(([duration,n])=>{
+        const path={...shared,duration}
+        return {origin,before:old?path:null,after:path,people:n,senior,hidden:!next[2].length}
+      })
+    }
     const before=route(origin,old)
     return {origin,before,after:old===next ? before : route(origin,next),people,senior}
   })
@@ -119,15 +128,17 @@ export function comparisonRoutes(study,result,focus=null) {
 export function comparisonFrame(routes,seconds,after) {
   const time=Math.max(0,Math.min(600,seconds))
   let previous=0, current=0
-  const movements=routes.map(row=>{
+  const movements=[]
+  for(const row of routes) {
     if (row.before && row.before.duration<=time) previous+=row.people??1
     if (row.after.duration<=time) current+=row.people??1
+    if(row.hidden) continue
     const weight=row.people==null ? {} : {people:row.people}
     if(row.senior) weight.senior=true
     const path=after ? row.after : row.before
-    if (!path) return {lon:row.origin.lon,lat:row.origin.lat,status:'waiting',...weight}
-    return {...along(path.track,path.duration ? time/path.duration : 1),status:path.added ? 'added' : 'existing',...weight}
-  })
+    if (!path) movements.push({lon:row.origin.lon,lat:row.origin.lat,status:'waiting',...weight})
+    else movements.push({...along(path.track,path.duration ? time/path.duration : 1),status:path.added ? 'added' : 'existing',...weight})
+  }
   return {movements,previous,current}
 }
 

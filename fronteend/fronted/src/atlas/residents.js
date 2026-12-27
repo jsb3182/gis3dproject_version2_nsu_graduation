@@ -1,4 +1,5 @@
 import {distance} from './locations.js'
+import {homeOrigins} from './homes.js'
 import {comparisonMap, limit} from './siting.js'
 
 export const choices = {
@@ -56,19 +57,28 @@ function exposureScore(rows,districts) {
 }
 
 export function prepareResidents(rows,model,shelters) {
-  const timed=model.version===2
+  const grouped=model.version===4
+  const buildings=model.version===3 || grouped
+  const timed=buildings || model.version===2
   const options=timed ? terrainChoices : choices
   const history=timed ? historyRows(model) : null
   check((timed || model.version===1) && model.speed===4 && model.minutes===10 && model.access===100 &&
     model.clearance===300 && integer(model.size) && model.size>0 && /^\d{4}-\d{2}-\d{2}$/.test(model.registration))
   if(timed) check(model.speeds[0]===4/3.6 && model.speeds[1]===.85 && model.ledgerMonth===model.registration.slice(0,7))
-  const cells=new Map(), base=new Map(shelters.map(s=>[s.id,s]))
-  const areas=rows.filter(r=>r.code.length===10).map(row=>{
+  const base=new Map(shelters.map(s=>[s.id,s]))
+  const regions=rows.filter(r=>r.code.length===10).map(r=>({...r}))
+  const {cells,homes}=model.version===3 ? homeOrigins(model,regions) :
+    {cells:new Map(),homes:null}
+  const areas=regions.map(row=>{
     const data=model.areas[row.code]
     check(data && (data.people===null ? data.older===null : integer(data.people) && integer(data.older) && data.older<=data.people))
     let count=0,seniors=0
     if(timed) checkLedger(data.ledger)
-    for(const p of row.points) {
+    if(grouped) {
+      check(integer(data.matched) && data.matched<=data.ledger.housing)
+      cells.set(row.code,{code:row.code,owner:row.code,...point(row.center),people:data.people,older:data.older})
+    }
+    for(const p of buildings ? [] : row.points) {
       const people=model.population[p.code]
       check(!cells.has(p.code) && (people===null || (data.people!==null && integer(people))))
       count+=people??0
@@ -77,13 +87,18 @@ export function prepareResidents(rows,model,shelters) {
       seniors+=older??0
       cells.set(p.code,{...p,people,older,owner:row.code})
     }
-    check(count===(data.people??0))
-    if(timed) check(seniors===(data.older??0))
+    if(!buildings) {
+      check(count===(data.people??0))
+      if(timed) check(seniors===(data.older??0))
+    }
     return {...row,...data,total:data.people,before:0,gain:0,after:0,oldBefore:0,oldGain:0}
   })
-  check(areas.length===Object.keys(model.areas).length && cells.size===Object.keys(model.population).length)
+  check(areas.length===Object.keys(model.areas).length)
+  if(grouped) check(sum(areas,'matched')===model.audit.matched &&
+    sum(areas,'people')===model.audit.mappedPeople+model.audit.gridPeople)
+  if(!buildings) check(cells.size===Object.keys(model.population).length)
   const plans={}
-  if(timed) check(cells.size===Object.keys(model.olderPopulation).length)
+  if(timed && !buildings) check(cells.size===Object.keys(model.olderPopulation).length)
   for (const mode of Object.keys(options)) {
     const {routes,pins:raw,scores}=model.plans[mode]
     const sites=new Map(base), candidates=new Map(), samples=[]
@@ -99,18 +114,22 @@ export function prepareResidents(rows,model,shelters) {
       return pin
     })
     let saving=0
-    function assign([key,n,id,meters,xy,line,group,ticks,rise],added) {
+    function assign([key,n,id,meters,xy,line,group,ticks,rise],added,bin=null) {
       const cell=cells.get(key), dest=sites.get(id)
       check(cell?.people>0 && dest && candidates.has(id)===added && integer(n) && n>0)
-      check(coord(xy) && distance(cell,point(xy))<357 && line.length>=2 && line.every(coord))
-      check(distance(point(xy),point(line[0]))<=102 && distance(dest,point(line.at(-1)))<=102 &&
-        Number.isFinite(meters) && meters>0 && meters<=limit)
+      if(!grouped) {
+        if(buildings) line=line.map(i=>integer(i) && model.vertices[i])
+        check(coord(xy) && distance(cell,point(xy))<(buildings ? 0.2 : 357) && line.length>=2 && line.every(coord))
+        check(distance(point(xy),point(line[0]))<=102 && distance(dest,point(line.at(-1)))<=102 &&
+          Number.isFinite(meters) && meters>0 && meters<=limit)
+      }
       const row=byCode.get(cell.owner)
       assigned.set(key,(assigned.get(key)??0)+n)
       received.set(id,(received.get(id)??0)+n)
       check(assigned.get(key)<=cell.people && received.get(id)<=dest.capacity)
       if(timed) {
-        check((group===0 || group===1) && Array.isArray(ticks) && ticks.length===line.length+2 &&
+        check(group===0 || group===1)
+        if(!grouped) check(Array.isArray(ticks) && ticks.length===line.length+2 &&
           ticks[0]===0 && ticks.every((t,i)=>integer(t) && (!i || t>=ticks[i-1])) &&
           ticks.at(-1)>0 && ticks.at(-1)<=60000 && Number.isFinite(rise) && rise>=0 &&
           meters<=ticks.at(-1)/100*model.speeds[group]+.06)
@@ -126,17 +145,40 @@ export function prepareResidents(rows,model,shelters) {
         dest.gain+=n
         dest.benefits.add(row.name)
         row.gain+=n
-        saving+=n*(60000-(timed?ticks.at(-1):9*Math.round(meters*10)))
+        saving+=grouped ? 60000*n-bin.duration : n*(60000-(timed?ticks.at(-1):9*Math.round(meters*10)))
       } else {
         row.before+=n
         existing.set(key,assigned.get(key))
       }
       row.after+=n
+      if(grouped) {
+        const path=[id,0,line]
+        samples.push({origin:{...point(line[0]||[dest.lon,dest.lat]),code:key},people:n,senior:group===1,
+          old:added ? null : path,next:path,bins:bin.counts})
+        return
+      }
       const path=timed ? [id,meters,line,ticks] : [id,meters,line]
       samples.push({origin:{...point(xy),code:key},people:n,senior:timed && group===1,old:added ? null : path,next:path})
     }
-    for(const rec of model.before) assign(rec,false)
-    for(const rec of routes) assign(rec,true)
+    function assignGroups(data,added) {
+      for(const [code,id,group,duration,rise,counts] of data.arrivals) {
+        const line=data.paths[id]??[]
+        check(Array.isArray(line) && line.every(coord) && (!line.length ||
+          distance(point(line.at(-1)),sites.get(id))<103))
+        check(counts.length>0 && counts.every(([t,n],i)=>integer(t) && t>0 && t<=600 && t%5===0 &&
+          (!i || t>counts[i-1][0]) && integer(n) && n>0))
+        const n=sum(counts,1), ceiling=counts.reduce((s,[t,k])=>s+100*t*k,0)
+        check(integer(duration) && duration<=ceiling && duration>ceiling-500*n && Number.isFinite(rise) && rise>=0)
+        assign([code,n,id,0,null,line,group,null,rise/n],added,{duration,counts})
+      }
+    }
+    if(grouped) {
+      assignGroups(model.before,false)
+      assignGroups(model.plans[mode],true)
+    } else {
+      for(const rec of model.before) assign(rec,false)
+      for(const rec of routes) assign(rec,true)
+    }
     const list=[...byCode.values()]
     const older=timed ? sum(list,'oldGain') : list.reduce((s,r)=>s+(r.total ? r.gain*r.older/r.total : 0),0)
     const fair=list.filter(r=>r.total>0 && r.gain*10>=r.total).length
@@ -149,7 +191,7 @@ export function prepareResidents(rows,model,shelters) {
       oldBefore:sum(list,'oldBefore'),oldTotal:sum(list,'older'),exposure:timed?scores[4]/100:null,
       after:sum(list,'after'),gain,n:sum(list,'total'),older:scores[1],fair,covered:list.filter(r=>r.total!=null).length}
   }
-  return {plans,cells,model,options,timed,history}
+  return {plans,cells,model,options,timed,history,homes,grouped}
 }
 
 export function residentMap(study,result,after,heat) {
@@ -175,9 +217,13 @@ export function residentsCsv(study) {
     header.push('표제부 건수','주건축물','주거용 주건축물','6층 이상 주거용 주건축물','주거용 연면적 합(㎡)',
       '65세 이상 설치 전',...list.map(k=>study.options[k].label+' 65세 이상 증가'))
   }
+  if(study.homes) header.splice(6,2,'대장 일대일 연결 주거동','건물 출발 추정 인구')
+  if(study.grouped) header.splice(6,2,'대장 일대일 연결 주거동')
   const rows=study.plans.people.areas.map(r=>{
     const values=[r.district,r.name,r.code,study.model.registration,r.people,r.older,r.buildings,r.anchored,
       r.people==null ? '' : r.before]
+    if(study.homes) values.splice(6,2,r.matched,r.people==null?'':r.mapped)
+    if(study.grouped) values.splice(6,2,r.matched)
     for (const mode of list) {
       const area=study.plans[mode].byCode.get(r.code)
       values.push(...(r.people==null ? ['',''] : [area.after,area.gain]))

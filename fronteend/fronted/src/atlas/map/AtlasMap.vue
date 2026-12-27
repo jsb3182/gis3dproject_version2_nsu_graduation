@@ -15,22 +15,25 @@ import VectorSource from 'ol/source/Vector.js'
 import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js'
 import { fromExtent } from 'ol/geom/Polygon.js'
 import MultiPolygon from 'ol/geom/MultiPolygon.js'
-import LineString from 'ol/geom/LineString.js'
+import MultiLineString from 'ol/geom/MultiLineString.js'
+import MultiPoint from 'ol/geom/MultiPoint.js'
 import { containsExtent } from 'ol/extent.js'
 import Feature from 'ol/Feature.js'
 import { Style, Circle, Fill, Stroke, Text, Icon } from 'ol/style.js'
 import { makePins, pointFeature, fitView, cellBounds, GRID_COLORS, clampZoom, motionDuration } from './atlasData.js'
 import { HOME } from '../locations.js'
 import { buildingLoader, sameView } from './buildings.js'
+import { visibleHomes, homeFeatures } from './homeLayer.js'
+import { routeLines } from './routeLines.js'
 import { VWorldBounds } from './basemap.js'
 
 const props = defineProps({
   shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, globeImagery:Array, movements:Array, tracks:Array,
-  districts:Object,districtCode:String,
+  districts:Object,districtCode:String, homes:Array, activeHomeId:[String,Number],
   nativeUrl:String, useNative:Boolean, buildingUrl: String, showBuildings: Boolean, activeBuilding: Object,
   userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean, showNetwork: Boolean
 })
-const emit = defineEmits(['district','select', 'view', 'error', 'stack', 'cell', 'building', 'buildingState', 'nativeState', 'networkError', 'imageryError'])
+const emit = defineEmits(['district','select', 'view', 'error', 'stack', 'cell', 'home', 'roof', 'building', 'buildingState', 'nativeState', 'networkError', 'imageryError'])
 const planar = ref(null), globe = ref(null), busy = ref(false), tileError = ref(false)
 const base = new OSM({crossOrigin: 'anonymous', maxZoom: 19})
 const background = new TileLayer({source:base, className:'base-tiles'})
@@ -102,6 +105,7 @@ const pins = new VectorLayer({zIndex: 2, style: markerStyle})
 const selection = new VectorLayer({zIndex: 3, source: new VectorSource(), style: markerStyle})
 const locate = new VectorLayer({zIndex: 4, source: new VectorSource()})
 const grid = new VectorLayer({zIndex: 1, source: new VectorSource()})
+const housing = new VectorLayer({zIndex:1.15,source:new VectorSource({wrapX:false})})
 const paths = new VectorLayer({zIndex:1.3,source:new VectorSource()})
 const traffic = new VectorLayer({zIndex:1.5,source:new VectorSource()})
 const view = new View({center: fromLonLat([HOME.lon, HOME.lat]), zoom: HOME.zoom, minZoom: 3, maxZoom: 19,
@@ -159,7 +163,30 @@ const loader = buildingLoader(props.buildingUrl, (state,items) => {
   emit('buildingState',{state,count:items.length})
 })
 function syncSelected() {
-  scene?.highlight(props.useNative && props.activeBuilding)
+  if (!scene) return
+  const home = props.activeHomeId!=null && props.homes?.find(h=>h.id===props.activeHomeId)
+  scene.highlight(home || (props.useNative && props.activeBuilding),!!home)
+}
+let lastRoof
+function reportRoof(result) {
+  if (disposed || result.id!==props.activeHomeId) return
+  if (result.id===lastRoof?.id && result.state===lastRoof.state && result.height===lastRoof.height) return
+  lastRoof=result
+  emit('roof',result)
+}
+function updateHomes() {
+  if (props.activeHomeId==null) lastRoof=null
+  else if (props.mode==='2d') reportRoof({id:props.activeHomeId,height:null,state:'unknown'})
+  const source = housing.getSource()
+  source.clear(true)
+  if (props.mode==='3d' || !props.homes?.length) return
+  const [width,height] = map.getSize() || []
+  const visible = visibleHomes(props.homes,last,width,height)
+  source.addFeatures(homeFeatures(visible,props.activeHomeId,last.zoom))
+}
+function pickHome(home) {
+  selectionRequest?.abort()
+  emit('home',home)
 }
 // 네이티브 3D 타일과 도로명주소 외곽선은 갱신 시점이 달라 가까운 다른 건물로 대체하지 않는다.
 async function pickFootprint(lon,lat,modelHeight) {
@@ -186,21 +213,17 @@ function updateBuildings(retry = false) {
 const roadStyle = [new Style({stroke:stroke('#ffffffc7',5)}), new Style({stroke:stroke('#006e79',2.6)})]
 const addedStyle = [roadStyle[0],new Style({stroke:stroke('#6343ac',3.2)})]
 const accessStyle = new Style({stroke:new Stroke({color:'#c05310',width:2.3,lineDash:[5,5]})})
+const pathStyles = {road:roadStyle,added:addedStyle,access:accessStyle}
 function updatePaths() {
   const source = paths.getSource()
   source.clear(true)
   if (props.mode !== '3d') {
-    const lines = []
-    function add(coords,style) {
-      const feature = new Feature(new LineString(coords.map(p=>fromLonLat(p))))
-      feature.setStyle(style)
-      lines.push(feature)
+    for (const [kind,lines] of Object.entries(routeLines(props.tracks))) {
+      if (!lines.length) continue
+      const feature = new Feature(new MultiLineString(lines).transform('EPSG:4326','EPSG:3857'))
+      feature.setStyle(pathStyles[kind])
+      source.addFeature(feature)
     }
-    for (const {track,added} of props.tracks) {
-      add(track.road,added ? addedStyle : roadStyle)
-      track.access.forEach(pair=>add(pair,accessStyle))
-    }
-    source.addFeatures(lines)
   }
   refresh3D()
 }
@@ -211,13 +234,20 @@ function updateMovements() {
   if (props.mode === '3d') return refresh3D()
   const source = traffic.getSource()
   source.clear(true)
-  source.addFeatures(props.movements.map(group => {
-    const dotFeature = pointFeature(group)
+  // 같은 크기와 색의 이동 그룹을 한 도형으로 묶어 매 프레임 수천 개의 피처를 만들지 않는다.
+  const batches = new Map()
+  for (const group of props.movements) {
     const size=group.people==null ? 1 : group.people < 100 ? 0 : group.people < 500 ? 1 : 2
     const status=group.senior && group.status!=='waiting' ? 'senior' : group.status
-    dotFeature.setStyle((planDots[status] || groupDots)[size])
-    return dotFeature
-  }))
+    const style=(planDots[status] || groupDots)[size]
+    if (!batches.has(style)) batches.set(style,[])
+    batches.get(style).push([group.lon,group.lat])
+  }
+  for (const [style,coords] of batches) {
+    const feature=new Feature(new MultiPoint(coords).transform('EPSG:4326','EPSG:3857'))
+    feature.setStyle(style)
+    source.addFeature(feature)
+  }
   refresh3D()
 }
 
@@ -267,6 +297,7 @@ function report(pos) {
   last = pos
   emit('view',pos)
   updateBuildings()
+  updateHomes()
 }
 function movePlanar(pos,animate = false) {
   view.cancelAnimations()
@@ -295,6 +326,7 @@ async function switchMode() {
   const attempt = ++revision
   view.cancelAnimations()
   map?.updateSize()
+  updateHomes()
   if (props.mode !== '3d') {
     movePlanar(last)
     updatePins()
@@ -319,7 +351,7 @@ async function switchMode() {
     if (disposed || attempt !== revision) return
     const next = await createGlobe(globe.value, fromGlobe, choose, cell => emit('cell', cell),
       building => emit('building',building), networkFailure, () => emit('imageryError','3d'), wms,
-      props.nativeUrl, state => emit('nativeState',state), pickFootprint)
+      props.nativeUrl, state => emit('nativeState',state), pickFootprint, pickHome, reportRoof)
     if (disposed || attempt !== revision) { next.destroy(); return }
     scene = next
     scene.go(last)
@@ -338,9 +370,10 @@ onMounted(() => {
   // 모드 버튼이나 옆 패널에 초점이 있어도 지도 위의 첫 휠과 드래그를 받는다.
   map = new OlMap({target: planar.value, controls: [], view,
     interactions:defaultInteractions({onFocusOnly:false}),
-    layers: [background, ...imageryLayers, network, grid, paths, traffic, pins, selection, locate]})
+    layers: [background, ...imageryLayers, network, grid, housing, paths, traffic, pins, selection, locate]})
   showDistricts()
   map.on('change:size', updateBackground)
+  map.on('change:size', updateHomes)
   map.on('moveend', () => {
     if (props.mode === '3d' || view.getAnimating() || view.getInteracting()) return
     updateBackground()
@@ -356,11 +389,13 @@ onMounted(() => {
   map.on('singleclick', e => {
     const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter:layer => layer !== traffic && layer !== paths && (!districtMap || districtMap.canPick(layer))})
     if (f?.get('points')) choose(f.get('points'))
+    else if (f?.get('home')) pickHome(f.get('home'))
     else if (f?.get('area')) emit('district',f.get('area').code)
     else if (f?.get('cell')) emit('cell', f.get('cell'))
     else emit('select', null)
   })
   updatePins()
+  updateHomes()
   updateGrid()
   updatePaths()
   updateMovements()
@@ -370,6 +405,11 @@ onMounted(() => {
   updateBuildings()
 })
 watch(() => props.focus, pos => go(pos))
+watch([()=>props.homes,()=>props.activeHomeId],()=>{
+  updateHomes()
+  syncSelected()
+  refresh3D()
+})
 watch(() => props.mode, switchMode, {flush:'post'})
 watch(() => props.showBuildings, () => { updateBuildings(); refresh3D() })
 watch(() => props.useNative, enabled => {

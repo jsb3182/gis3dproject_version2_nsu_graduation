@@ -40,6 +40,21 @@ export function elevationProvider(C,endpoint,report) {
   }
 }
 
+// scene.sampleHeight는 경로, 점, 강조 도형까지 읽을 수 있다. 브이월드 건물 타일의
+// 삼각망에 직접 교차한 표면과 같은 위치의 지형을 각각 구한다.
+export function meshHeight(tiles,scene,position) {
+  try {
+    if (!tiles?.show || typeof tiles.getHeight!=='function') return null
+    const ground = scene.globe.getHeight(position)
+    if (!Number.isFinite(ground)) return null
+    const surface = tiles.getHeight(position,scene)
+    const height = surface-ground
+    return Number.isFinite(surface) && height>1.5 && height<650 ? Math.round(height*10)/10 : null
+  } catch {
+    return null
+  }
+}
+
 export function nativeLayers(C,scene,endpoint,onState,onSurface) {
   let model, enabled = false, visible = false, revision = 0, failures = 0
   const state = {terrain:'off',model:'off'}
@@ -114,6 +129,13 @@ export function nativeLayers(C,scene,endpoint,onState,onSurface) {
         status('model','off')
         onSurface()
       }
+    },
+    roof(home) {
+      if (!enabled || !visible || state.terrain==='error' || state.model==='error') return null
+      // undefined는 현재 화면의 로딩이 끝나기 전, null은 판독할 수 없는 경우다.
+      if (!model?.tilesLoaded || !scene.globe.tilesLoaded || state.terrain==='loading') return undefined
+      if (state.terrain!=='ready' || state.model!=='ready') return null
+      return meshHeight(model,scene,C.Cartographic.fromDegrees(home.lon,home.lat))
     },
     owns(picked) { return !!model && (picked?.tileset === model || picked?.primitive === model) },
     destroy:clear

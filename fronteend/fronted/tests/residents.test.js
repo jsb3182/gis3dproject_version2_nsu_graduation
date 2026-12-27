@@ -2,11 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {choices, terrainChoices, prepareResidents, residentMap, residentsCsv} from '../src/atlas/residents.js'
 import {comparisonFrame, comparisonRoutes} from '../src/atlas/siting.js'
+import {accessMarkers,homeMarkers,homeReport,prepareAccess} from '../src/atlas/homes.js'
 
 function fixture() {
   const xy=[127.1,36.8], end=[127.101,36.8]
   const rows=[1,2,3,4].map(i=>({code:'441310000'+i,district:'동남구',name:'검토리'+i,
-    points:[{code:'c'+i,lon:xy[0],lat:xy[1]}]}))
+    center:xy,points:[{code:'c'+i,lon:xy[0],lat:xy[1]}]}))
   const areas=Object.fromEntries(rows.map((r,i)=>[r.code,i===3 ? {people:null,older:null} : {people:100,older:20}]))
   const route=(i,n,id)=>['c'+i,n,id,100,xy,[xy,end]]
   const plan={pins:rows.slice(0,3).map((r,i)=>({code:r.code,id:i+1,xy:end})),
@@ -77,6 +78,67 @@ function timedFixture() {
     plans:Object.fromEntries(Object.keys(terrainChoices).map(k=>[k,structuredClone(plan)]))})
   return fixtureData
 }
+
+const shape=[[[-50,-50,50,-50,50,50,-50,50]]]
+function buildingFixture(){
+  const f=timedFixture(), {model:m}=f
+  m.version=3
+  m.audit={matched:3,ledgerHousing:40,gisDate:'2026-12-09',mappedPeople:300,gridPeople:0}
+  m.origins=Object.fromEntries(Object.keys(m.areas).map((code,i)=>[code,i===3 ? [] :
+    [['B'+(i+1),127.1,36.8,100,20,'02000',3,9,20,1200,shape]]]))
+  m.vertices=m.before[0][5]
+  m.nearest={B1:[10000,12500]}
+  for(const p of Object.values(m.plans)) p.nearest={B2:[10000,12500]}
+  for(const r of [m.before,...Object.values(m.plans).map(p=>p.routes)].flat()){
+    r[0]=r[0].replace('c','B')
+    r[5]=[0,1,2]
+  }
+  return f
+}
+
+test('건물별 시간과 미연결 상태를 구분하고 도형과 출발점·정원·배정 합계를 대조한다',()=>{
+  const f=buildingFixture(), study=f.load(), p=study.plans.people
+  const markers=homeMarkers(study,p,true)
+  assert.equal(markers[0].polygons[0][0].length,5)
+  assert.equal(markers[0].before,50)
+  assert.equal(markers[0].added,50)
+  assert.equal(homeReport(study,'people',markers[0]).trips.length,3)
+  assert.equal(homeReport(study,'people',markers[1]).before,undefined)
+  assert.deepEqual(homeReport(study,'people',markers[1]).after,[10000,12500])
+  for(const mutate of [m=>m.audit.matched++,m=>m.origins['4413100001'][0][3]++,
+    m=>m.nearest.B1.reverse(),m=>m.before[0][5][0]=99,m=>m.before[0][4]=[127.1002,36.8]]) {
+    const b=buildingFixture()
+    mutate(b.model)
+    assert.throws(b.load)
+  }
+})
+
+test('공개본은 주거동 보행시간과 리 단위 인원을 분리하고 공통 구간이 없는 경로도 도착 집계에 넣는다',()=>{
+  const f=timedFixture(), m=f.model
+  const group=routes=>({paths:{},arrivals:routes.map(([id,n,site,,,,age,ticks,rise])=>
+    ['441310000'+id.slice(1),site,age,n*ticks.at(-1),n*rise,[[ticks.at(-1)/100,n]]])})
+  m.version=4
+  m.audit={matched:1,gisDate:'2026-12-09',mappedPeople:200,gridPeople:100}
+  for(const [code,area] of Object.entries(m.areas)) area.matched=Number(code==='4413100001')
+  m.before=group(m.before)
+  for(const p of Object.values(m.plans)) Object.assign(p,group(p.routes))
+  const study=f.load(), p=study.plans.people
+  const path=comparisonRoutes(p,p)
+  const frame=comparisonFrame(path,100,true)
+  assert.deepEqual([frame.previous,frame.current,frame.movements.length],[50,210,0])
+  const data={version:1,date:m.audit.gisDate,features:[[127.1,36.8,'4413100001','02000',3,9,1200,shape,
+    [65000,85000],{people:[42000,55000]}]]}
+  const access=prepareAccess(study,data)
+  assert.equal(accessMarkers(access,'people',false)[0].status,'waiting')
+  const [pin]=accessMarkers(access,'people',true)
+  assert.equal(pin.status,'added')
+  assert.equal(pin.people,undefined)
+  assert.deepEqual(homeReport(study,'people',pin).trips,[])
+  data.features[0].push(15)
+  assert.throws(()=>prepareAccess(study,data))
+  m.before.arrivals[0][5][0][0]=600
+  assert.throws(f.load)
+})
 
 test('연령별 시간과 구간별 오르막 지연으로 2D·3D 위치와 도착 인원을 맞춘다',()=>{
   const study=timedFixture().load(), p=study.plans.fire

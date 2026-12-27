@@ -10,6 +10,7 @@ import {prepareHourly, validateSnapshot} from '../src/atlas/hourly.js'
 import {accessRoute, accessSeries} from '../src/atlas/roadAccess.js'
 import {prepareSiting, compareSiting, comparisonRoutes, comparisonFrame} from '../src/atlas/siting.js'
 import {prepareResidents,residentMap} from '../src/atlas/residents.js'
+import {studyRoot,prepareAccess,accessMarkers} from '../src/atlas/homes.js'
 import {HOURLY_API} from '../src/atlas/useHourly.js'
 import {releaseUrl} from './map-storage.mjs'
 import {probe} from './probe.mjs'
@@ -141,4 +142,25 @@ for (const [name,[n,seniors]] of Object.entries(totals)) {
     assert.equal(hot.reduce((sum,p)=>sum+Math.round(p.heatWeight**2),0),r.n-(after?n:r.before))
   }
   console.log('경사 보정',name,'전체',r.before,'→',n,'명 · 65세 이상',r.oldBefore,'→',seniors,'명')
+}
+
+const [summary,buildings]=await Promise.all(['summary','access'].map(path=>data(studyRoot+path+'.json')))
+assert.equal(summary.version,4)
+assert.ok(!('origins' in summary) && !('vertices' in summary) && !('nearest' in summary))
+const publicStudy=prepareResidents(catalog.rows,summary,sites)
+const accessPoints=prepareAccess(publicStudy,buildings)
+assert.equal(accessPoints.length,16183)
+assert.ok(accessPoints.every(h=>!('people' in h) && !('older' in h)))
+assert.ok(accessMarkers(accessPoints,'people',true).some(h=>h.status==='added'))
+const expected={people:[41123,7687],older:[40759,7971],equity:[38024,6868],balanced:[40743,7955],fire:[39046,7698]}
+for(const [mode,[total,senior]] of Object.entries(expected)) {
+  const result=publicStudy.plans[mode], paths=comparisonRoutes(result,result)
+  assert.deepEqual([result.n,result.oldTotal,result.before,result.after],[121335,34740,32998,total])
+  for(const [group,start,end] of [[paths,32998,total],[paths.filter(p=>p.senior),5729,senior]]) {
+    const frame=comparisonFrame(group,600,true)
+    assert.deepEqual([frame.previous,frame.current],[start,end])
+    assert.ok(frame.movements.length>0 && frame.movements.every(p=>Number.isFinite(p.lon) && Number.isFinite(p.lat)))
+  }
+  for(const pin of result.pins) assert.ok(comparisonRoutes(result,result,pin.id).some(r=>!r.hidden))
+  console.log('건물 기반',mode,result.before,'→',total,'명 · 65세 이상',senior,'명')
 }

@@ -22,6 +22,7 @@ import Community from './Community.vue'
 import { communityMode } from '../api/community.js'
 
 const BuildingPanel = defineAsyncComponent(() => import('./BuildingPanel.vue'))
+const HomePanel = defineAsyncComponent(() => import('./HomePanel.vue'))
 const DistrictPanel = defineAsyncComponent(() => import('./DistrictPanel.vue'))
 const HourlyPanel = defineAsyncComponent(() => import('./HourlyPanel.vue'))
 const SitingPanel = defineAsyncComponent(() => import('./SitingPanel.vue'))
@@ -60,7 +61,8 @@ const districts = useDistricts(a)
 const h = useHourly(a)
 const hourly = computed(()=>a.tab==='hourly')
 const research = new URLSearchParams(location.search).get('study')
-const p = useSiting(a,h,undefined,research==='grid' ? 'selected' : 'people',research==='flat')
+const p = useSiting(a,h,undefined,research==='grid' ? 'selected' : 'people',
+  research==='flat' ? 1 : research==='relief' ? 2 : 4)
 const siting = computed(()=>a.tab==='siting')
 const comparingPlan = computed(()=>siting.value && p.preview!=null)
 const d = computed(()=>siting.value ? p : hourly.value ? h : districts)
@@ -101,7 +103,10 @@ const buildingLabel = computed(() => {
   }
   return messages[state] || '주변 ' + num(count) + '동' + (state === 'partial' ? ' · 일부' : '')
 })
-const detail = computed(() => a.selected || stack.value.length || cell.value || building.value)
+const homeId=ref(null)
+const roof=shallowRef(null)
+const home=computed(()=>siting.value && homeId.value && p.homes?.find(h=>h.id===homeId.value))
+const detail = computed(() => a.selected || stack.value.length || cell.value || building.value || home.value)
 const isMap = computed(() => a.tab === 'map')
 let noticeTimer, playTimer, copyTimer, searchTimer
 function notify(text) {
@@ -111,10 +116,25 @@ function notify(text) {
 }
 function dismiss() {
   a.select(null)
+  homeId.value=null
   stack.value = []
   building.value = null
   cell.value = null
   copied.value = false
+}
+function showHome(value,zoom=false) {
+  dismiss()
+  if(!value) return
+  homeId.value=value.id
+  p.running=false
+  open.value=false
+  if(zoom) {
+    p.close()
+    p.heat=false
+    a.mode='split'
+    showBuildings.value=true
+    a.focus={lon:value.lon,lat:value.lat,zoom:18}
+  }
 }
 function pick(site) {
   dismiss()
@@ -195,6 +215,7 @@ async function showPlan(id) {
   if (routes.length) map.value?.fitRegion(routes,17,true)
 }
 function closePlan() {
+  dismiss()
   p.close()
   fitDistrict()
 }
@@ -415,7 +436,8 @@ onUnmounted(() => {
           자료를 불러오지 못했습니다.<button class="secondary" @click="a.load">다시 시도</button>
         </div>
         <SearchPanel v-else-if="isMap" @fit="fit" @locate="requestLocation" @pick="pick" @expand="open = true"/>
-        <SitingPanel v-else-if="siting" :p="p" @mode="changePlan" @preview="showPlan" @fit="closePlan" @back="chooseTab('hourly')"/>
+        <SitingPanel v-else-if="siting" :p="p" @mode="changePlan" @preview="showPlan" @fit="closePlan"
+          @example="showHome(p.example,true)" @back="chooseTab('hourly')"/>
         <HourlyPanel v-else-if="hourly" @siting="chooseTab('siting')" :h="h" @pick="selectDistrict" @preview="routePreview(h.example,false)"
           @simulate="routePreview()" @fit="fitDistrict" @info="info.showModal()"/>
         <DistrictPanel v-else-if="thematic && a.area" :d="d" @pick="selectDistrict" @fit="fitDistrict" @building="inspectDistrict" @info="info.showModal()"/>
@@ -430,6 +452,7 @@ onUnmounted(() => {
           :imagery="imagery" :globe-imagery="globeImagery" @imagery-error="fallbackMap"
           :native-url="nativeUrl" :use-native="useNative" @native-state="nativeState = $event"
           :building-url="buildingUrl" :show-buildings="showBuildings" :active-building="building"
+          :homes="siting ? p.homes : null" :active-home-id="home?.id ?? (siting ? p.buildingId : null)" @home="showHome" @roof="roof=$event"
           @building="showBuilding" @building-state="buildingState = $event"
           :movements="siting ? p.movements : hourly ? h.movements : a.movements" :tracks="siting ? p.tracks : hourly ? h.tracks : a.tracks"
           :show-shelters="siting || a.pinsVisible" @view="a.view = $event" @select="onPin" @stack="showStack" @cell="showCell"
@@ -518,6 +541,8 @@ onUnmounted(() => {
             </div>
             <small v-if="!a.selected.virtual">등록 정원은 실시간 잔여 인원이 아닙니다.</small>
           </template>
+          <HomePanel v-else-if="home" :home="home" :p="p" :globe="hasGlobe" :roof="roof?.id===home.id ? roof : null"
+            @play="showPlan(home.id)" @zoom="showHome(home,true)" />
           <BuildingPanel v-else-if="building" :building="building" :rows="d.rows" :observed="hourly ? h.result : null" @center="nearby" @site="nearestSite"/>
           <template v-else-if="cell">
             <div class="eyebrow">500m 격자 · {{hourly ? h.hour+'시 집계' : '모의 인구'}}</div>
@@ -620,7 +645,7 @@ onUnmounted(() => {
         <h3>2D와 3D 함께 보기</h3>
         <p>2D+3D를 누르면 두 지도의 중심과 확대 단계가 연결됩니다. 대피소와 모의 인구, 이동 그룹은 한 번에 조절할 수 있습니다. 회전은 3D에만 적용되며 레이어에서 보는 각도를 바꿀 수 있습니다.</p>
         <p>천안시 주제도는 <a href="https://www.data.go.kr/data/15059008/openapi.do" target="_blank" rel="noopener">국토교통부 브이월드 법정구역 경계</a>를 사용합니다. 148개 리와 리가 없는 31개 동을 함께 표시합니다. 격자 중심이 구 경계 밖에 있는 15개는 주제도에서 제외합니다. 정원과 시설 수는 시설 위치 기준이며 배정 인원은 출발 격자 기준입니다. 평균 시간은 배정 인원으로 가중합니다.</p>
-        <p v-if="buildingUrl">건물 확대를 누르면 선택한 시설 또는 지도 중심 주변을 확대합니다. 브이월드 3D 지도 API의 표고와 입체모형을 불러옵니다. 지역에 따라 건물의 세부 수준이 다르고 2D 도로명주소 외곽선과 다를 수 있습니다. 레이어에서 3D 지형·모형을 끄면 층당 {{METERS_PER_FLOOR}}m를 적용한 추정 모형으로 전환합니다. 표시 높이는 선택한 지점의 모형 표면과 지표의 차이 또는 지상 층수로 추정합니다. 건물 외곽 면적은 수평 투영 면적입니다. 고도와 건물은 배정 계산에서 제외됩니다.</p>
+        <p v-if="buildingUrl">건물 확대를 누르면 선택한 시설 또는 지도 중심 주변을 확대합니다. 브이월드 3D 지도 API의 표고와 입체모형을 불러옵니다. 지역에 따라 건물의 세부 수준이 다르고 2D 도로명주소 외곽선과 다를 수 있습니다. 레이어에서 3D 지형·모형을 끄면 층당 {{METERS_PER_FLOOR}}m를 적용한 추정 모형으로 전환합니다. 표시 높이는 선택한 지점의 모형 표면과 지표의 차이 또는 지상 층수로 추정합니다. 건물 외곽 면적은 수평 투영 면적입니다. 천안 대피소 추가 입지에서는 주거동별 추정 인구와 도로 경사를 반영합니다. 공개 화면은 리별 도착 인원과 공통 도로 구간을 보여 줍니다.</p>
         <template v-if="showHourly">
           <h3>천안시 대피소 접근성</h3>
           <p>천안 연구에서는 같은 구의 대피소 한 곳 이상에 시간 안에 연결되는 격자 중심 수를 전체 격자 중심 수로 나눕니다. 격자 중심이 없는 구역은 회색입니다. 단일 연결 밀도는 한 곳에만 연결된 중심의 분포입니다. 인구와 시설 정원은 반영하지 않습니다.</p>
