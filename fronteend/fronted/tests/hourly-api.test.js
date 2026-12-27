@@ -9,6 +9,16 @@ const serve=(hours={})=>hourlyAPI(grid,roads,async()=>({unit:'grid',state:Object
 const req=(p,method='GET',origin='http://127.0.0.1:5173')=>
   new Request('https://test.invalid/functions/v1/atlas-hourly/'+p,{method,headers:{origin}})
 
+test('상주인구 분석은 시간대별 피드와 독립된 읽기 전용 응답이다',async()=>{
+  const model={registration:'2026-11-30',areas:{},plans:{}}
+  const api=hourlyAPI(grid,roads,()=>assert.fail('시간대별 자료 요청 금지'),undefined,null,model)
+  assert.deepEqual(await (await api(req('residents?forceFunctionRegion=ap-northeast-2'))).json(),model)
+  assert.equal((await serve()(req('residents'))).status,404)
+  assert.equal((await api(req('residents','POST'))).status,405)
+  assert.equal((await api(req('residents?year=2025'))).status,400)
+  assert.equal((await api(req('residents','GET','https://test.invalid'))).status,403)
+})
+
 test('공개 관측 자료가 없을 때 시간별 0명이나 임의 인원을 반환하지 않는다',async()=>{
   const api=serve()
   const info=await (await api(req('status'))).json()
