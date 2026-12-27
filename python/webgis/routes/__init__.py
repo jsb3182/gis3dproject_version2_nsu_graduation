@@ -77,7 +77,7 @@ def split_graph(edges, points):
     return graph, snaps
 
 
-def shortest(graph, target):
+def shortest(graph, target, *, limit=LIMIT):
     """시설에서 역방향 다익스트라 탐색 후 각 노드의 다음 링크와 원래 꺾임점을 보관한다."""
     order = count()
     queue, costs, hops = [(0, next(order), target)], {target: 0}, {}
@@ -87,7 +87,7 @@ def shortest(graph, target):
             continue
         for other, length, shape in graph[node]:
             value = cost + length
-            if value <= LIMIT and value < costs.get(other, float('inf')):
+            if value <= limit and value < costs.get(other, float('inf')):
                 costs[other] = value
                 hops[other] = (node, shape[::-1])
                 heapq.heappush(queue, (value, next(order), other))
