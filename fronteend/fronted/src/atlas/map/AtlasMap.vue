@@ -205,7 +205,7 @@ function updatePaths() {
   refresh3D()
 }
 const groupDots = [3,4.5,6].map(radius=>dot(radius,'#006776','#fff',1.5))
-const planDots = Object.fromEntries([['waiting','#985016'],['added','#6343ac']].map(([status,color])=>
+const planDots = Object.fromEntries([['waiting','#985016'],['added','#6343ac'],['senior','#bc460a']].map(([status,color])=>
   [status,[3.5,5,6.5].map(radius=>dot(radius,color,'#fff',2))]))
 function updateMovements() {
   if (props.mode === '3d') return refresh3D()
@@ -214,7 +214,8 @@ function updateMovements() {
   source.addFeatures(props.movements.map(group => {
     const dotFeature = pointFeature(group)
     const size=group.people==null ? 1 : group.people < 100 ? 0 : group.people < 500 ? 1 : 2
-    dotFeature.setStyle((planDots[group.status] || groupDots)[size])
+    const status=group.senior && group.status!=='waiting' ? 'senior' : group.status
+    dotFeature.setStyle((planDots[status] || groupDots)[size])
     return dotFeature
   }))
   refresh3D()

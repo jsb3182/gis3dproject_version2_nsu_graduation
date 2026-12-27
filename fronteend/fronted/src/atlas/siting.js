@@ -104,25 +104,29 @@ export function comparisonRoutes(study,result,focus=null) {
   const samples=focus==null ? result.samples : result.samples.filter(r=>!r.old && r.next[0]===focus)
   const route=(point,path)=>{
     if (!path) return null
-    const [id,meters,line]=path
-    return {id,meters,added:study.candidates.has(id),track:makeTrack(point,study.sites.get(id),line)}
+    const [id,meters,line,ticks]=path
+    const track=makeTrack(point,study.sites.get(id),line)
+    // 고도 보정 경로에서는 누적 거리 대신 구간별 누적 시간으로 좌표 사이를 보간한다.
+    if(ticks) track.lengths=ticks
+    return {id,meters,duration:ticks ? ticks.at(-1)/100 : meters*.9,added:study.candidates.has(id),track}
   }
-  return samples.map(({origin,old,next,people})=>{
+  return samples.map(({origin,old,next,people,senior})=>{
     const before=route(origin,old)
-    return {origin,before,after:old===next ? before : route(origin,next),people}
+    return {origin,before,after:old===next ? before : route(origin,next),people,senior}
   })
 }
 
 export function comparisonFrame(routes,seconds,after) {
-  const meters=Math.max(0,Math.min(600,seconds))*4000/3600
+  const time=Math.max(0,Math.min(600,seconds))
   let previous=0, current=0
   const movements=routes.map(row=>{
-    if (row.before && row.before.meters<=meters) previous+=row.people??1
-    if (row.after.meters<=meters) current+=row.people??1
+    if (row.before && row.before.duration<=time) previous+=row.people??1
+    if (row.after.duration<=time) current+=row.people??1
     const weight=row.people==null ? {} : {people:row.people}
+    if(row.senior) weight.senior=true
     const path=after ? row.after : row.before
     if (!path) return {lon:row.origin.lon,lat:row.origin.lat,status:'waiting',...weight}
-    return {...along(path.track,meters/path.meters),status:path.added ? 'added' : 'existing',...weight}
+    return {...along(path.track,path.duration ? time/path.duration : 1),status:path.added ? 'added' : 'existing',...weight}
   })
   return {movements,previous,current}
 }

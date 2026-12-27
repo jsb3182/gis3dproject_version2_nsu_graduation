@@ -59,7 +59,8 @@ const a = useAtlas()
 const districts = useDistricts(a)
 const h = useHourly(a)
 const hourly = computed(()=>a.tab==='hourly')
-const p = useSiting(a,h,undefined,new URLSearchParams(location.search).get('study')==='grid' ? 'selected' : 'people')
+const research = new URLSearchParams(location.search).get('study')
+const p = useSiting(a,h,undefined,research==='grid' ? 'selected' : 'people',research==='flat')
 const siting = computed(()=>a.tab==='siting')
 const comparingPlan = computed(()=>siting.value && p.preview!=null)
 const d = computed(()=>siting.value ? p : hourly.value ? h : districts)
@@ -421,7 +422,8 @@ onUnmounted(() => {
         <ResearchPanel v-else-if="a.area" @themes="chooseTab('themes')" @preview="routePreview()" @simulate="chooseTab('sim')" @info="info.showModal()"/>
         <div v-else class="empty">분석 결과를 준비하고 있습니다.</div>
       </aside>
-      <section class="geography" :class="{hybrid:hasGlobe, comparing:a.mode === 'split', simulating:playingView}" aria-label="대피소 지도">
+      <section class="geography" :class="{hybrid:hasGlobe, comparing:a.mode === 'split', simulating:playingView,
+        'timed-plan':comparingPlan && p.weighted && p.population?.timed}" aria-label="대피소 지도">
         <AtlasMap ref="map" :shelters="thematic ? d.sites : a.visible" :districts="thematic ? d.layer : null" :district-code="d.selected" @district="selectDistrict" :mode="a.mode" :selected-id="a.selectedId" :focus="a.focus"
           :user-location="a.location" :cells="hourly ? h.cells : a.cells" :closed-ids="a.closed" :show-grid="hourly ? !!h.result : a.gridVisible"
           :show-network="network" @network-error="disableNetwork"

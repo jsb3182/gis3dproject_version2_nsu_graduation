@@ -1,19 +1,21 @@
 import { computed, proxyRefs, ref, shallowRef, watch } from 'vue'
 import { distance } from './locations.js'
 import { readHourly } from './useHourly.js'
-import { choices, prepareResidents, residentMap } from './residents.js'
+import { terrainChoices, prepareResidents, residentMap } from './residents.js'
 import { compareSiting, comparisonMap, comparisonRoutes, comparisonFrame, prepareSiting } from './siting.js'
 
-export function useSiting(atlas,hourly,request=readHourly,initial='selected') {
+export function useSiting(atlas,hourly,request=readHourly,initial='selected',flat=false) {
   const study=shallowRef(null), payload=shallowRef(null), status=ref('idle')
   const mode=ref(initial), selected=ref(''), after=ref(true), heat=ref(false)
   const population=shallowRef(null), populationState=ref('idle')
-  const weighted=computed(()=>Object.hasOwn(choices,mode.value))
+  const seniorsOnly=ref(false)
+  const weighted=computed(()=>Object.hasOwn(terrainChoices,mode.value))
   async function loadResidents() {
     if (population.value || populationState.value==='loading' || status.value!=='ready') return
     populationState.value='loading'
     try {
-      const model=await request('residents')
+      const model=await request(flat ? 'residents' : 'relief')
+      if(model.version!==(flat ? 1 : 2)) throw Error('분석 버전 확인 필요')
       population.value=prepareResidents(hourly.rows,model,atlas.shelters)
       populationState.value='ready'
     } catch {populationState.value='error'}
@@ -59,13 +61,15 @@ export function useSiting(atlas,hourly,request=readHourly,initial='selected') {
     if (!atlas.pinsVisible) return pins
     return pins.concat(atlas.shelters.filter(s=>s.region==='34011'||s.region==='34012'))
   })
-  const routes=computed(()=>result.value ? comparisonRoutes(weighted.value ? result.value : study.value,result.value,focus.value?.id) : [])
+  const allRoutes=computed(()=>result.value ? comparisonRoutes(weighted.value ? result.value : study.value,result.value,focus.value?.id) : [])
+  const routes=computed(()=>seniorsOnly.value ? allRoutes.value.filter(row=>row.senior) : allRoutes.value)
   const tracks=computed(()=>preview.value==null ? [] : routes.value.map(r=>after.value ? r.after : r.before).filter(Boolean))
   const playback=computed(()=>comparisonFrame(routes.value,seconds.value,after.value))
   const movements=computed(()=>preview.value==null ? [] : playback.value.movements)
 
   function close() {
     preview.value=null
+    seniorsOnly.value=false
     running.value=false
     seconds.value=0
   }
@@ -78,6 +82,7 @@ export function useSiting(atlas,hourly,request=readHourly,initial='selected') {
   function start(id='all') {
     if (!result.value || (id!=='all' && !result.value.pins.some(p=>p.id===id))) return
     preview.value=id
+    seniorsOnly.value=false
     seconds.value=0
     running.value=true
   }
@@ -94,5 +99,5 @@ export function useSiting(atlas,hourly,request=readHourly,initial='selected') {
     onCleanup(()=>clearInterval(timer))
   })
   return proxyRefs({population,populationState,weighted,loadResidents,heat,study,status,load,mode,setMode,selected,current,scope,rows,ranked,frame,sites,after,result,layer,
-    tracks,movements,routes,focus,playback,preview,seconds,running,start,close,toggle})
+    tracks,movements,routes,seniorsOnly,focus,playback,preview,seconds,running,start,close,toggle})
 }

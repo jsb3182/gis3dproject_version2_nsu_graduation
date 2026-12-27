@@ -137,8 +137,9 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     if (groups === previousMovements) return
     previousMovements = groups
     travellers.removeAll()
-    for (const {lon,lat,people,status} of groups) {
-      travellers.add({position:point(lon,lat,5),color:color(status==='waiting' ? '#985016' : status==='added' ? '#6343ac' : '#006776'),disableDepthTestDistance:Infinity,
+    for (const {lon,lat,people,status,senior} of groups) {
+      const tint=status==='waiting' ? '#985016' : senior ? '#bc460a' : status==='added' ? '#6343ac' : '#006776'
+      travellers.add({position:point(lon,lat,5),color:color(tint),disableDepthTestDistance:Infinity,
         pixelSize:people==null ? 10 : people < 100 ? 7 : people < 500 ? 10 : 13,outlineColor:C.Color.WHITE,outlineWidth:1.5})
     }
   }

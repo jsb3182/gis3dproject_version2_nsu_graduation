@@ -69,8 +69,8 @@ for (const [code,region] of Object.entries(regions)) {
   console.log(region.name,'도로 모의실험',result.tracks.length,'개 경로, 배정',result.assigned,'명')
 }
 
-const [grid,roads,snapshot,siting,residents] = await Promise.all(
-  ['grid','roads','latest','siting','residents'].map(path=>data(HOURLY_API+'/'+path+'?forceFunctionRegion=ap-northeast-2')))
+const [grid,roads,snapshot,siting,residents,relief] = await Promise.all(
+  ['grid','roads','latest','siting','residents','relief'].map(path=>data(HOURLY_API+'/'+path+'?forceFunctionRegion=ap-northeast-2')))
 const catalog = prepareHourly(grid,roads,sites)
 validateSnapshot(snapshot,catalog)
 const comparisons = accessSeries(catalog.rows,4)
@@ -114,4 +114,31 @@ for (const [name,expected] of Object.entries({people:33666,older:32273,equity:26
     assert.equal(hot.reduce((sum,p)=>sum+Math.round(p.heatWeight**2),0),result.n-(after?expected:result.before))
   }
   console.log('천안시 상주인구 배정 검증',name,end.previous,'→',end.current,'명')
+}
+
+const terrain=prepareResidents(catalog.rows,relief,sites)
+assert.equal(terrain.timed,true)
+assert.equal(terrain.cells.size,2218)
+const {events,entries,structural,housing}=terrain.history
+assert.deepEqual([events,entries,structural,housing],[1825,83289,1341,477])
+const totals={people:[32192,5337],older:[29099,6359],equity:[24653,4678],fire:[27466,5848],balanced:[31177,5786]}
+for (const [name,[n,seniors]] of Object.entries(totals)) {
+  const r=terrain.plans[name], paths=comparisonRoutes(r,r)
+  assert.deepEqual([r.n,r.oldTotal,r.before,r.after,r.oldBefore,r.oldBefore+r.older],[121335,34740,21332,n,3789,seniors])
+  for (const [routes,start,end] of [[paths,21332,n],[paths.filter(row=>row.senior),3789,seniors]]) {
+    let last=0
+    for (let seconds=0;seconds<=600;seconds+=5) {
+      const frame=comparisonFrame(routes,seconds,true)
+      assert.ok(frame.current>=last && frame.current<=end && frame.previous<=frame.current)
+      assert.ok(frame.movements.every(p=>Number.isFinite(p.lon) && Number.isFinite(p.lat)))
+      last=frame.current
+    }
+    assert.equal(last,end)
+    assert.equal(comparisonFrame(routes,600,false).previous,start)
+  }
+  for (const after of [false,true]) {
+    const {hot}=residentMap(terrain,r,after,true)
+    assert.equal(hot.reduce((sum,p)=>sum+Math.round(p.heatWeight**2),0),r.n-(after?n:r.before))
+  }
+  console.log('경사 보정',name,'전체',r.before,'→',n,'명 · 65세 이상',r.oldBefore,'→',seniors,'명')
 }

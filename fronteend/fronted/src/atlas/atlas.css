@@ -76,7 +76,8 @@ main{display:flex;height:calc(100% - var(--header));position:relative}
 .panel-foot{padding:13px 8px;text-align:center;font-size:11.5px;color:#596a80;background:#fafbfd;border-top:1px solid var(--line)}
 .empty{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:var(--muted);padding:36px 10px}
 .geography,.map-pane{background:#e2eaf1;overflow:hidden}
-.geography{position:relative;flex:1;isolation:isolate;container:map-area / inline-size}
+.geography{position:relative;flex:1;isolation:isolate;container:map-area / inline-size;--clock-size:64px}
+.geography.timed-plan{--clock-size:102px}
 .map-pane{position:absolute;inset:0;cursor:grab}
 .planar-pane.divided{right:50%}
 .globe-pane.divided{left:50%;border-left:3px solid white}
@@ -299,17 +300,19 @@ dialog a{font-weight:600;font-size:13px}
 @container map-area (max-width:635px){
   .comparing .legend{bottom:calc(50% + 9px);left:10px;padding:7px 10px}
   .comparing .legend~.height-hint{bottom:22px}
-  .comparing .legend.raised~.height-hint{bottom:102px}
+  .comparing .legend.raised~.height-hint{bottom:calc(var(--clock-size) + 25px)}
   .comparing .detail{bottom:50%;top:auto;transform:translateY(50%);max-height:36%;max-width:min(345px,calc(100% - 78px))}
   .comparing .detail~.legend{display:none}
   /* 세로로 나란히 볼 때 3D 지도 위를 재생 막대가 가리지 않도록 아래쪽을 비워 둔다. */
-  .comparing.simulating .planar-pane{bottom:calc(50% + 32px)}
-  .comparing.simulating .globe-pane{top:calc(50% - 32px);bottom:64px}
-  .comparing.simulating .legend{bottom:calc(50% + 41px)}
-  .comparing.simulating .detail{bottom:calc(50% + 32px)}
-  .comparing.simulating .timeline{display:flex;bottom:0;height:64px;width:100%;border-radius:0;padding:9px 14px}
-  .comparing.simulating .map-credit{bottom:64px}
-  .comparing.simulating .height-hint{bottom:87px}
+  .comparing.simulating .planar-pane{bottom:calc(50% + var(--clock-size)/2)}
+  .comparing.simulating .globe-pane{top:calc(50% - var(--clock-size)/2);bottom:var(--clock-size)}
+  .comparing.simulating .legend{bottom:calc(50% + var(--clock-size)/2 + 9px)}
+  .comparing.simulating .detail{bottom:calc(50% + var(--clock-size)/2)}
+  .comparing.simulating .timeline{display:flex;bottom:0;height:var(--clock-size);width:100%;border-radius:0;padding:9px 14px}
+  .comparing.simulating .map-credit{bottom:var(--clock-size)}
+  .comparing.simulating .height-hint{bottom:calc(var(--clock-size) + 23px)}
+  .timed-plan:not(.comparing) .legend.raised{bottom:155px}
+  .timed-plan:not(.comparing) .height-hint{bottom:151px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 
