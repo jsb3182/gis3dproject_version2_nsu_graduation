@@ -11,6 +11,7 @@ from ..cheonan import project
 from ..routes import split_graph, shortest, trace
 from ..siting import CLEARANCE, LIMIT
 from . import extent
+from .building_routes import BuildingRouter
 
 ACCESS = 100
 PUBLIC = {'yes', 'permissive', 'designated', 'official'}
@@ -110,14 +111,21 @@ def junctions(graph, areas, sites):
     return candidates
 
 
-def routes(edges, areas, cells, facilities, prior, terrain=None):
-    origins = {k: c['xy'] for k, c in cells.items() if c['people']}
+def routes(edges, areas, cells, facilities, prior, terrain=None, *, buildings=False):
+    if buildings and terrain is None:
+        raise ValueError('건물별 경로에 방향별 경사 비용이 필요합니다.')
+    origins = {k: c['xy'] for k, c in cells.items()
+               if c['people'] or (buildings and c['people'] == 0 and c['xy'] is not None)}
     sites = {s['id']: project(s['lon'], s['lat']) for s in facilities}
     previous = {-(i+1): project(s['lon'], s['lat']) for i, s in enumerate(prior)}
     graph, snaps = split_graph(edges, [*origins.values(), *sites.values(), *previous.values()])
     candidates = junctions(graph, areas, sites)
     if terrain is not None:
         terrain.weigh(graph)
+    if buildings:
+        router = BuildingRouter(graph, terrain, origins, sites, previous, candidates, snaps, ACCESS)
+        existing, previous_routes = router.index(cells)
+        return existing, router, candidates, previous_routes
     targets = defaultdict(list)
     for site, xy in (sites | previous).items():
         if xy in snaps:

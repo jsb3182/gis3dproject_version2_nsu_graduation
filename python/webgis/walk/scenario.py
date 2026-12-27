@@ -1,5 +1,6 @@
 """보행 경로와 기존 시설 정원을 고정한 뒤, 남은 수요 배정의 파레토 대안을 비교한다."""
 from collections import Counter
+from functools import cache
 from itertools import combinations
 from math import dist, floor
 from statistics import median
@@ -88,13 +89,19 @@ def serialize_timed(flows, cells):
             for (_, key, site, (meters, path, ticks, rise)), count in flows]
 
 
-def optimize(rows, cells, facilities, old, links, nodes, size, previous_routes, districts=None):
+def optimize(rows, cells, facilities, old, links, nodes, size, previous_routes, districts=None, *, buildings=False):
     encode = serialize
     if districts is not None:
         encode = serialize_timed
         cells = {(key, group): dict(area=c['area'], xy=c['xy'], people=n)
                  for key, c in cells.items() if c['people']
                  for group, n in enumerate([c['people']-c['older'], c['older']]) if n}
+    if buildings:
+        if districts is None:
+            raise ValueError('건물별 모형에는 구별 화재 이력이 필요합니다.')
+        router = links
+        links = router.links
+        encode = router.encode
 
     def measure(flows):
         if districts is not None:
@@ -117,6 +124,7 @@ def optimize(rows, cells, facilities, old, links, nodes, size, previous_routes, 
         paths = (p for site in sites for p in options[site])
         return assign(paths, dict.fromkeys(sites, size), remaining)[0]
 
+    @cache
     def evaluate(sites):
         return measure(assign_more(sites))
 
@@ -142,6 +150,9 @@ def optimize(rows, cells, facilities, old, links, nodes, size, previous_routes, 
                     routes=encode(flows, cells), scores=evaluate(sites))
 
     prior, _ = assign(previous_routes, {-i-1: size for i in range(COUNT)}, remaining)
-    return dict(priorGain=measure(prior)[0], eligible=len(pool), size=size, seeds=SEEDS, maxima=scores, evaluated=len(evaluated),
-                bound=bound, frontier=sorted(front.values()), before=encode(before, cells),
-                plans={name: describe(sites) for name, sites in choose(front).items()})
+    result = dict(priorGain=measure(prior)[0], eligible=len(pool), size=size, seeds=SEEDS, maxima=scores,
+                  evaluated=len(evaluated), bound=bound, frontier=sorted(front.values()), before=encode(before, cells),
+                  plans={name: describe(sites) for name, sites in choose(front).items()})
+    if buildings:
+        router.annotate(result)
+    return result
