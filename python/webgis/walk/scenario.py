@@ -7,6 +7,7 @@ from statistics import median
 from ..siting import CLEARANCE, COUNT
 from .nsga import archive, search
 from .population import lonlat
+from .evidence import fire_index
 
 SEEDS = (42, 73, 101)
 
@@ -50,6 +51,17 @@ def objectives(flows, rows, cells):
     return people, older, fair, saved
 
 
+def timed_objectives(flows, rows, cells, districts):
+    gains = Counter()
+    older = saved = 0
+    for (ticks, key, _, _), n in flows:
+        gains[cells[key]['area']] += n
+        older += key[1]*n
+        saved += (60000-ticks)*n
+    fair = sum(n*10 >= rows[k]['people'] for k, n in gains.items())
+    return sum(gains.values()), older, fair, saved, fire_index(rows, districts, gains)
+
+
 def choose(front):
     minmax = [(min(v), max(v)) for v in zip(*front.values())]
 
@@ -61,6 +73,8 @@ def choose(front):
     for name, sort_key in [('people', lambda s: s), ('older', lambda s: (s[1], s)),
                            ('equity', lambda s: (s[2], s)), ('balanced', lambda s: (-compromise(s), s))]:
         choices[name] = max(front, key=lambda k: sort_key(front[k]))
+    if len(minmax) == 5:
+        choices['fire'] = max(front, key=lambda k: (front[k][4], front[k]))
     return choices
 
 
@@ -69,7 +83,24 @@ def serialize(flows, cells):
             for (meters, cell, site, path), count in flows]
 
 
-def optimize(rows, cells, facilities, old, links, nodes, size, previous_routes):
+def serialize_timed(flows, cells):
+    return [[key[0], count, site, meters, lonlat(cells[key]['xy']), list(map(lonlat, path)), key[1], ticks, rise]
+            for (_, key, site, (meters, path, ticks, rise)), count in flows]
+
+
+def optimize(rows, cells, facilities, old, links, nodes, size, previous_routes, districts=None):
+    encode = serialize
+    if districts is not None:
+        encode = serialize_timed
+        cells = {(key, group): dict(area=c['area'], xy=c['xy'], people=n)
+                 for key, c in cells.items() if c['people']
+                 for group, n in enumerate([c['people']-c['older'], c['older']]) if n}
+
+    def measure(flows):
+        if districts is not None:
+            return timed_objectives(flows, rows, cells, districts)
+        return objectives(flows, rows, cells)
+
     need = {k: c['people'] for k, c in cells.items() if c['people']}
     existing = {s['id']: s['capacity'] for s in facilities}
     before, served = assign(old, existing, need)
@@ -87,7 +118,7 @@ def optimize(rows, cells, facilities, old, links, nodes, size, previous_routes):
         return assign(paths, dict.fromkeys(sites, size), remaining)[0]
 
     def evaluate(sites):
-        return objectives(assign_more(sites), rows, cells)
+        return measure(assign_more(sites))
 
     evaluated = {}
     scores = []
@@ -108,9 +139,9 @@ def optimize(rows, cells, facilities, old, links, nodes, size, previous_routes):
         if len({p[2] for p, n in flows}) != COUNT or not all(compatible(*pair) for pair in combinations(sites, 2)):
             raise ValueError('선정 결과에 비활성 또는 중복 후보가 있습니다.')
         return dict(pins=[dict(id=i, code=nodes[i][0], xy=lonlat(nodes[i][1])) for i in chosen],
-                    routes=serialize(flows, cells), scores=evaluate(sites))
+                    routes=encode(flows, cells), scores=evaluate(sites))
 
     prior, _ = assign(previous_routes, {-i-1: size for i in range(COUNT)}, remaining)
-    return dict(priorGain=objectives(prior, rows, cells)[0], eligible=len(pool), size=size, seeds=SEEDS, maxima=scores, evaluated=len(evaluated),
-                bound=bound, frontier=sorted(front.values()), before=serialize(before, cells),
+    return dict(priorGain=measure(prior)[0], eligible=len(pool), size=size, seeds=SEEDS, maxima=scores, evaluated=len(evaluated),
+                bound=bound, frontier=sorted(front.values()), before=encode(before, cells),
                 plans={name: describe(sites) for name, sites in choose(front).items()})

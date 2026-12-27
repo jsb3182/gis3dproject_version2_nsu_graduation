@@ -110,12 +110,14 @@ def junctions(graph, areas, sites):
     return candidates
 
 
-def routes(edges, areas, cells, facilities, prior):
+def routes(edges, areas, cells, facilities, prior, terrain=None):
     origins = {k: c['xy'] for k, c in cells.items() if c['people']}
     sites = {s['id']: project(s['lon'], s['lat']) for s in facilities}
     previous = {-(i+1): project(s['lon'], s['lat']) for i, s in enumerate(prior)}
     graph, snaps = split_graph(edges, [*origins.values(), *sites.values(), *previous.values()])
     candidates = junctions(graph, areas, sites)
+    if terrain is not None:
+        terrain.weigh(graph)
     targets = defaultdict(list)
     for site, xy in (sites | previous).items():
         if xy in snaps:
@@ -143,10 +145,13 @@ def routes(edges, areas, cells, facilities, prior):
                 meters, coords = route
                 if not 0 < meters <= LIMIT or dist(coords[0], xy) > ACCESS:
                     continue
-                record = (meters, cell, site, coords[::-1])
-                if isinstance(site, int):
-                    links[site].append(record)
+                if terrain is None:
+                    records = [(meters, cell, site, coords[::-1])]
                 else:
-                    existing.append(record)
+                    records = terrain.records(cell, cells[cell], site, xy, coords[::-1])
+                if isinstance(site, int):
+                    links[site].extend(records)
+                else:
+                    existing.extend(records)
     previous_routes = [record for key in previous for record in links.pop(key, [])]
     return sorted(existing), {k: sorted(v) for k, v in links.items()}, candidates, previous_routes
