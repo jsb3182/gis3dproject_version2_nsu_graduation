@@ -107,9 +107,9 @@ export function comparisonRoutes(study,result,focus=null) {
     const [id,meters,line]=path
     return {id,meters,added:study.candidates.has(id),track:makeTrack(point,study.sites.get(id),line)}
   }
-  return samples.map(({origin,old,next})=>{
+  return samples.map(({origin,old,next,people})=>{
     const before=route(origin,old)
-    return {origin,before,after:old===next ? before : route(origin,next)}
+    return {origin,before,after:old===next ? before : route(origin,next),people}
   })
 }
 
@@ -117,11 +117,12 @@ export function comparisonFrame(routes,seconds,after) {
   const meters=Math.max(0,Math.min(600,seconds))*4000/3600
   let previous=0, current=0
   const movements=routes.map(row=>{
-    if (row.before && row.before.meters<=meters) previous++
-    if (row.after.meters<=meters) current++
+    if (row.before && row.before.meters<=meters) previous+=row.people??1
+    if (row.after.meters<=meters) current+=row.people??1
+    const weight=row.people==null ? {} : {people:row.people}
     const path=after ? row.after : row.before
-    if (!path) return {lon:row.origin.lon,lat:row.origin.lat,status:'waiting'}
-    return {...along(path.track,meters/path.meters),status:path.added ? 'added' : 'existing'}
+    if (!path) return {lon:row.origin.lon,lat:row.origin.lat,status:'waiting',...weight}
+    return {...along(path.track,meters/path.meters),status:path.added ? 'added' : 'existing',...weight}
   })
   return {movements,previous,current}
 }

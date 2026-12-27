@@ -59,7 +59,7 @@ function save(csv,filename) {
     </div>
     <p v-else-if="h.status!=='ready'" class="hint" role="status">천안시 격자와 도로를 불러오는 중입니다.</p>
     <template v-else>
-      <button class="to-plan" @click="emit('siting')"><MapPinPlus :size="18"/>리별 대피소 추가 입지 비교<ChevronRight :size="16"/></button>
+      <button class="to-plan" @click="emit('siting')"><MapPinPlus :size="18"/>상주인구 기반 대피소 추가 입지<ChevronRight :size="16"/></button>
       <label class="select-field large">
         <select aria-label="천안시 구 선택" v-model="h.gu">
           <option value="">천안시 전체</option>

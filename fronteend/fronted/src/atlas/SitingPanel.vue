@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { ArrowLeft, ChevronDown, ChevronRight, Download, Play, Route } from '@lucide/vue'
 import { num } from './locations.js'
 import { comparisonCsv, exclusion, schemes } from './siting.js'
+import ResidentStudy from './ResidentStudy.vue'
+import { residentsCsv } from './residents.js'
 
 const props=defineProps({p:{type:Object,required:true}})
 const emit=defineEmits(['back','mode','preview','fit'])
@@ -15,12 +17,17 @@ const filter=ref('zero')
 const matches=computed(()=>props.p.ranked.filter(r=>filter.value==='zero' ? !r.before :
   filter.value==='blocked' ? !r.eligible : true))
 const panel=ref(null)
-watch(()=>[props.p.mode,props.p.selected],()=>{panel.value?.scrollTo({top:0})})
+watch(()=>[props.p.mode,props.p.selected],()=>{
+  const local=props.p.weighted && props.p.selected && panel.value?.querySelector('.local')
+  if(local) local.scrollIntoView({block:'nearest'})
+  else panel.value?.scrollTo({top:0})
+},{flush:'post'})
 function exportCsv() {
-  const data=new Blob([comparisonCsv(props.p.study)],{type:'text/csv;charset=utf-8'})
+  const csv=props.p.weighted ? residentsCsv(props.p.population) : comparisonCsv(props.p.study)
+  const data=new Blob([csv],{type:'text/csv;charset=utf-8'})
   const link=document.createElement('a')
   link.href=URL.createObjectURL(data)
-  link.download='천안시_법정리_대피소_설치전후.csv'
+  link.download=props.p.weighted ? '천안시_법정리_인구기반_NSGAII.csv' : '천안시_법정리_대피소_설치전후.csv'
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
@@ -32,11 +39,21 @@ function exportCsv() {
       <h1>대피소 추가 입지</h1>
       <button class="quiet" @click="emit('back')"><ArrowLeft :size="14"/>접근성 지도</button>
     </div>
+    <div class="basis" role="group" aria-label="입지 비교 기준">
+      <button :aria-pressed="p.weighted" @click="!p.weighted && emit('mode','people')">상주인구 · 보행망</button>
+      <button :aria-pressed="!p.weighted" @click="p.weighted && emit('mode','selected')">기존 격자 기준</button>
+    </div>
     <div v-if="p.status==='error'" class="empty" role="alert">
       기존 도로와 입지 결과를 대조할 수 없습니다.
       <button class="secondary" @click="p.load()">다시 불러오기</button>
     </div>
+    <div v-else-if="p.weighted && p.populationState==='error'" class="empty" role="alert">
+      상주인구와 보행 경로를 불러오지 못했습니다.
+      <button class="secondary" @click="p.loadResidents()">다시 불러오기</button>
+    </div>
     <p v-else-if="!results" class="hint" role="status">천안시 법정리와 후보 경로를 확인하고 있습니다.</p>
+    <ResidentStudy v-else-if="p.weighted" :p="p" @mode="(m,code)=>emit('mode',m,code)"
+      @preview="id=>emit('preview',id)" @fit="emit('fit')" @export="exportCsv"/>
     <template v-else>
       <label class="select-field large">
         <select aria-label="법정리 단독 검토" :value="p.selected"
@@ -115,6 +132,9 @@ function exportCsv() {
 <style scoped>
 .siting-panel{font-variant-numeric:tabular-nums}
 .siting-panel h1{font-size:21px}
+.basis{display:flex;margin:9px 0 13px;border-bottom:1px solid var(--line)}
+.basis button{flex:1;padding:11px 0;border-bottom:2px solid transparent;font-size:14px;color:var(--muted)}
+.basis button[aria-pressed=true]{color:var(--blue);font-weight:700;border-color:var(--blue)}
 .siting-panel p{font-size:12.5px;line-height:1.65;color:var(--muted);word-break:keep-all;margin:7px 0}
 .options{margin:12px 0 10px}
 .options button{font-size:13px;min-height:34px}

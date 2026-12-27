@@ -1,5 +1,6 @@
 <script setup>
 import { Pause, Play, X } from '@lucide/vue'
+import { num } from './locations.js'
 
 defineProps({p:{type:Object,required:true}})
 defineEmits(['close'])
@@ -14,7 +15,7 @@ const clock=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0
     <div class="progress-box">
       <div>
         <b>{{p.focus ? '후보 '+p.focus.letter : '전체'}} · {{clock(p.seconds)}}</b>
-        <span>도착 {{p.playback.previous}} → <strong>{{p.playback.current}}</strong>개</span>
+        <span>{{p.weighted?'예상 도착':'도착'}} {{num(p.playback.previous)}} → <strong>{{num(p.playback.current)}}</strong>{{p.weighted?'명':'개'}}</span>
       </div>
       <input v-model.number="p.seconds" type="range" min="0" max="600" step="5" @input="p.running=false" aria-label="설치 전후 경과 초">
     </div>
@@ -27,7 +28,8 @@ const clock=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0
 </template>
 
 <style scoped>
-.siting-clock{gap:11px}
+.siting-clock{gap:11px;width:min(548px,calc(100% - 24px))}
+.siting-clock .progress-box>div{flex-wrap:wrap;row-gap:0}
 .switches{display:flex;gap:3px;background:#edf1f7;padding:3px;border-radius:9px}
 .switches button{border-radius:6px;padding:7px;font-size:12px;font-weight:650;white-space:nowrap}
 .switches button[aria-pressed=true]{background:#193f80;color:#fff}

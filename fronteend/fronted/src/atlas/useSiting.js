@@ -1,11 +1,24 @@
 import { computed, proxyRefs, ref, shallowRef, watch } from 'vue'
 import { distance } from './locations.js'
 import { readHourly } from './useHourly.js'
+import { choices, prepareResidents, residentMap } from './residents.js'
 import { compareSiting, comparisonMap, comparisonRoutes, comparisonFrame, prepareSiting } from './siting.js'
 
-export function useSiting(atlas,hourly,request=readHourly) {
+export function useSiting(atlas,hourly,request=readHourly,initial='selected') {
   const study=shallowRef(null), payload=shallowRef(null), status=ref('idle')
-  const mode=ref('selected'), selected=ref(''), after=ref(true)
+  const mode=ref(initial), selected=ref(''), after=ref(true), heat=ref(false)
+  const population=shallowRef(null), populationState=ref('idle')
+  const weighted=computed(()=>Object.hasOwn(choices,mode.value))
+  async function loadResidents() {
+    if (population.value || populationState.value==='loading' || status.value!=='ready') return
+    populationState.value='loading'
+    try {
+      const model=await request('residents')
+      population.value=prepareResidents(hourly.rows,model,atlas.shelters)
+      populationState.value='ready'
+    } catch {populationState.value='error'}
+  }
+  watch([status,weighted],()=>{if (weighted.value) loadResidents()})
   const preview=ref(null), seconds=ref(0), running=ref(false)
   // 지도 탭에서 이미 내려받은 두 공간 자료를 재사용한다.
   watch([()=>hourly.status,payload],([base,model])=>{
@@ -29,11 +42,13 @@ export function useSiting(atlas,hourly,request=readHourly) {
   const rows=computed(()=>study.value?.areas || [])
   const ranked=computed(()=>[...rows.value].sort((a,b)=>a.before/a.total-b.before/b.total ||
     b.missing-a.missing || a.name.localeCompare(b.name,'ko')))
-  const current=computed(()=>study.value?.byCode.get(selected.value))
+  const current=computed(()=>weighted.value ? result.value?.byCode.get(selected.value) : study.value?.byCode.get(selected.value))
   const frame=computed(()=>current.value ? [current.value] : rows.value)
   const scope=computed(()=>current.value?.name || '천안시 법정리')
-  const result=computed(()=>study.value && compareSiting(study.value,mode.value,selected.value))
-  const layer=computed(()=>result.value && comparisonMap(result.value,after.value))
+  const result=computed(()=>weighted.value ? population.value?.plans[mode.value] : study.value && compareSiting(study.value,mode.value,selected.value))
+  const layer=computed(()=>result.value && (weighted.value
+    ? residentMap(population.value,result.value,after.value,heat.value && preview.value==null)
+    : comparisonMap(result.value,after.value)))
   const focus=computed(()=>result.value?.pins.find(pin=>pin.id===preview.value))
   const sites=computed(()=>{
     const pins=after.value && result.value ? result.value.pins.map(pin=>({
@@ -44,7 +59,7 @@ export function useSiting(atlas,hourly,request=readHourly) {
     if (!atlas.pinsVisible) return pins
     return pins.concat(atlas.shelters.filter(s=>s.region==='34011'||s.region==='34012'))
   })
-  const routes=computed(()=>result.value ? comparisonRoutes(study.value,result.value,focus.value?.id) : [])
+  const routes=computed(()=>result.value ? comparisonRoutes(weighted.value ? result.value : study.value,result.value,focus.value?.id) : [])
   const tracks=computed(()=>preview.value==null ? [] : routes.value.map(r=>after.value ? r.after : r.before).filter(Boolean))
   const playback=computed(()=>comparisonFrame(routes.value,seconds.value,after.value))
   const movements=computed(()=>preview.value==null ? [] : playback.value.movements)
@@ -56,7 +71,7 @@ export function useSiting(atlas,hourly,request=readHourly) {
   }
   function setMode(value,code='') {
     close()
-    selected.value=value==='local' ? code || ranked.value.find(r=>r.local!=null)?.code : ''
+    selected.value=value==='local' ? code || ranked.value.find(r=>r.local!=null)?.code : code || ''
     mode.value=value
     after.value=true
   }
@@ -78,6 +93,6 @@ export function useSiting(atlas,hourly,request=readHourly) {
     },100)
     onCleanup(()=>clearInterval(timer))
   })
-  return proxyRefs({study,status,load,mode,setMode,selected,current,scope,rows,ranked,frame,sites,after,result,layer,
+  return proxyRefs({population,populationState,weighted,loadResidents,heat,study,status,load,mode,setMode,selected,current,scope,rows,ranked,frame,sites,after,result,layer,
     tracks,movements,routes,focus,playback,preview,seconds,running,start,close,toggle})
 }

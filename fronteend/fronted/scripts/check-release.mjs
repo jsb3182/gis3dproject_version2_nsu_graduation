@@ -9,6 +9,7 @@ import {validateDistricts} from '../src/atlas/districts.js'
 import {prepareHourly, validateSnapshot} from '../src/atlas/hourly.js'
 import {accessRoute, accessSeries} from '../src/atlas/roadAccess.js'
 import {prepareSiting, compareSiting, comparisonRoutes, comparisonFrame} from '../src/atlas/siting.js'
+import {prepareResidents,residentMap} from '../src/atlas/residents.js'
 import {HOURLY_API} from '../src/atlas/useHourly.js'
 import {releaseUrl} from './map-storage.mjs'
 import {probe} from './probe.mjs'
@@ -68,8 +69,8 @@ for (const [code,region] of Object.entries(regions)) {
   console.log(region.name,'도로 모의실험',result.tracks.length,'개 경로, 배정',result.assigned,'명')
 }
 
-const [grid,roads,snapshot,siting] = await Promise.all(
-  ['grid','roads','latest','siting'].map(path=>data(HOURLY_API+'/'+path+'?forceFunctionRegion=ap-northeast-2')))
+const [grid,roads,snapshot,siting,residents] = await Promise.all(
+  ['grid','roads','latest','siting','residents'].map(path=>data(HOURLY_API+'/'+path+'?forceFunctionRegion=ap-northeast-2')))
 const catalog = prepareHourly(grid,roads,sites)
 validateSnapshot(snapshot,catalog)
 const comparisons = accessSeries(catalog.rows,4)
@@ -99,4 +100,18 @@ for (const [mode,expected,restored] of [['selected',41,9],['spread',40,10]]) {
   assert.deepEqual([end.previous,end.current],[27,expected])
   assert.equal(r.pins.reduce((n,p)=>n+p.gain,0),r.gain)
   console.log('천안시 법정리 입지 검증',mode,r.before,'→',end.current,'개 · 신규 연결 리',restored)
+}
+
+const residentStudy=prepareResidents(catalog.rows,residents,sites)
+assert.equal(residentStudy.cells.size,2218)
+for (const [name,expected] of Object.entries({people:33666,older:32273,equity:26291,balanced:31980})) {
+  const result=residentStudy.plans[name]
+  assert.deepEqual([result.covered,result.n,result.before,result.after],[147,121335,22771,expected])
+  const end=comparisonFrame(comparisonRoutes(result,result),600,true)
+  assert.deepEqual([end.previous,end.current],[result.before,result.after])
+  for (const after of [false,true]) {
+    const {hot}=residentMap(residentStudy,result,after,true)
+    assert.equal(hot.reduce((sum,p)=>sum+Math.round(p.heatWeight**2),0),result.n-(after?expected:result.before))
+  }
+  console.log('천안시 상주인구 배정 검증',name,end.previous,'→',end.current,'명')
 }

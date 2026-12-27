@@ -328,4 +328,5 @@ dialog a{font-weight:600;font-size:13px}
 .plan-key{gap:12px;flex-wrap:wrap;max-width:calc(100% - 32px)}
 .plan-key span{display:inline-flex;align-items:center;gap:5px;font-size:11px}
 .plan-key span i{border-radius:3px;width:11px;height:11px}
+.plan-key>.gradient{height:9px;width:78px;border-radius:3px}
 @media(max-width:700px){.plan-key{gap:7px}.plan-key span{font-size:10px}}

@@ -59,7 +59,7 @@ const a = useAtlas()
 const districts = useDistricts(a)
 const h = useHourly(a)
 const hourly = computed(()=>a.tab==='hourly')
-const p = useSiting(a,h)
+const p = useSiting(a,h,undefined,new URLSearchParams(location.search).get('study')==='grid' ? 'selected' : 'people')
 const siting = computed(()=>a.tab==='siting')
 const comparingPlan = computed(()=>siting.value && p.preview!=null)
 const d = computed(()=>siting.value ? p : hourly.value ? h : districts)
@@ -198,7 +198,7 @@ function closePlan() {
   fitDistrict()
 }
 function selectDistrict(code) {
-  if (siting.value) return changePlan('local',code)
+  if (siting.value) return changePlan(p.weighted ? p.mode : 'local',code)
   dismiss()
   if (hourly.value) h.preview=false
   d.value.selected=code
@@ -216,6 +216,7 @@ function inspectDistrict(row) {
   open.value=false
 }
 watch(()=>[d.value.status,d.value.gu,d.value.town,d.value.level],()=>{if (thematic.value) nextTick(fitDistrict)})
+watch(()=>siting.value && !!p.layer,ready=>{if (ready && p.preview==null) nextTick(fitDistrict)})
 watch(()=>a.area,area=>{if(area && !hourly.value && !siting.value && (thematic.value || building.value)) districts.load()})
 watch(()=>h.result,()=>{
   if (!hourly.value) return
@@ -534,15 +535,19 @@ onUnmounted(() => {
           <b>{{a.tab === 'sim' ? '미도착' : '미배정'}} 비율</b>
           <span>0%</span><i v-for="c in GRID_COLORS" :key="c" :style="{background: c}"></i><span>100%</span>
         </div>
-        <div v-if="siting && p.result" :class="['legend','floating','plan-key',{raised:comparingPlan}]">
-          <span v-if="a.mode!=='3d'"><i :style="{background:planColors.zero}"></i>연결 없음</span>
-          <span v-if="a.mode!=='3d'"><i :style="{background:planColors.served}"></i>연결 있음</span>
+        <div v-if="siting && p.layer?.metric==='heat' && a.mode!=='3d'" class="legend floating plan-key">
+          <b>미배정 추정 인구</b><span>적음</span><i class="gradient" :style="{background:'linear-gradient(to right,'+heatColors.join(',')+')'}"></i><span>많음</span>
+        </div>
+        <div v-else-if="siting && p.result" :class="['legend','floating','plan-key',{raised:comparingPlan}]">
+          <span v-if="a.mode!=='3d'"><i :style="{background:planColors.zero}"></i>{{p.weighted?'배정 없음':'연결 없음'}}</span>
+          <span v-if="a.mode!=='3d'"><i :style="{background:planColors.served}"></i>{{p.weighted?'배정 있음':'연결 있음'}}</span>
+          <span v-if="p.weighted && a.mode!=='3d'"><i :style="{background:noData}"></i>미집계</span>
           <span v-if="a.mode!=='3d' && p.after"><i :style="{background:planColors.gain}"></i>개선</span>
           <span v-if="p.after"><i style="background:#6343ac"></i>후보</span>
-          <span v-if="!p.after && comparingPlan"><i style="background:#985016"></i>시간 내 경로 없음</span>
+          <span v-if="!p.after && comparingPlan"><i style="background:#985016"></i>{{p.weighted?'미배정':'시간 내 경로 없음'}}</span>
           <span v-if="a.mode==='3d' && !p.after && !comparingPlan">설치 전 · 10분 기준</span>
         </div>
-        <div v-else-if="thematic && d.status==='ready' && a.mode!=='3d'" :class="['legend','floating','thematic-key',{raised:playingView}]">
+        <div v-else-if="thematic && d.status==='ready' && d.layer && a.mode!=='3d'" :class="['legend','floating','thematic-key',{raised:playingView}]">
           <div><b>{{d.layer.meta.title}}</b><span v-if="d.metric!=='heat'">{{d.layer.meta.unit}}</span><span v-else>상대 밀도</span>
             <span class="empty-swatch"><i :style="{background:noData}"></i>자료 없음</span></div>
           <template v-if="d.metric==='heat'">

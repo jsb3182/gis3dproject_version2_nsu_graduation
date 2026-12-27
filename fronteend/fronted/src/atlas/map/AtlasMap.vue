@@ -205,14 +205,16 @@ function updatePaths() {
   refresh3D()
 }
 const groupDots = [3,4.5,6].map(radius=>dot(radius,'#006776','#fff',1.5))
-const planDots = {waiting:dot(5,'#985016','#fff',2),added:dot(5,'#6343ac','#fff',2)}
+const planDots = Object.fromEntries([['waiting','#985016'],['added','#6343ac']].map(([status,color])=>
+  [status,[3.5,5,6.5].map(radius=>dot(radius,color,'#fff',2))]))
 function updateMovements() {
   if (props.mode === '3d') return refresh3D()
   const source = traffic.getSource()
   source.clear(true)
   source.addFeatures(props.movements.map(group => {
     const dotFeature = pointFeature(group)
-    dotFeature.setStyle(planDots[group.status] || groupDots[group.people==null ? 1 : group.people < 100 ? 0 : group.people < 500 ? 1 : 2])
+    const size=group.people==null ? 1 : group.people < 100 ? 0 : group.people < 500 ? 1 : 2
+    dotFeature.setStyle((planDots[group.status] || groupDots)[size])
     return dotFeature
   }))
   refresh3D()
