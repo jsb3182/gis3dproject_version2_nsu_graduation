@@ -2,11 +2,24 @@ import unittest
 
 from webgis.walk.publication import add_homes
 from webgis.walk.wfs import collect
+from webgis.walk.summary import accessibility, common_paths
 from webgis.walk.buildings import WFS_FIELDS
 from webgis.cheonan import project
 
 
 class PublicationTests(unittest.TestCase):
+    def test_shared_roads_require_distinct_origins_and_access_excludes_population(self):
+        paths = [[f'B{i}', 1, 5, 100, [], [i, 6, 7]] for i in range(5)]
+        coords = [[127+i/1000, 36.8] for i in range(8)]
+        self.assertEqual(common_paths(paths[:-1]*3, coords), {})
+        self.assertEqual(common_paths(paths, coords), {5: coords[6:]})
+        row = ['B1', 127, 36.8, 90, 6, '02000', 3, 11, 30, 180, []]
+        data = dict(origins={'A': [row]}, nearest={}, plans={}, audit={'gisDate': '2026-12-09'})
+        result = accessibility(data)
+        row[3], row[4], row[8] = 1, 0, 1
+        self.assertEqual(result, accessibility(data))
+        self.assertNotIn('B1', str(result))
+
     def test_page_split_deduplicates_features_without_combining_distinct_ids(self):
         fields = dict.fromkeys(WFS_FIELDS)
         fields.update(pnu="4413100000000000000", owner="비공개")

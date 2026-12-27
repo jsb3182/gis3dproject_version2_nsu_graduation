@@ -54,14 +54,9 @@ def _read_wfs(path, audit):
                     raise ValueError('WFS 건물 식별자 형식 확인 필요')
                 else:
                     props[name] = value.strip()
-            district = props['col_adm_se']
-            # WFS에서 대장 키를 보유한 천안 객체의 수집기관 코드는 시 단위(44130)다.
-            # 법정동과 구 코드는 PNU에서 읽고, 아래에서 대장의 19자리 필지번호 전체를 대조한다.
-            if district == '44130' and props['pnu'][:5] in DISTRICTS:
-                district = props['pnu'][:5]
             rec = MapRecord(props['ufid'], props['pnu'], props['pnu'][:10], props['usability'],
                             props['totalarea'], props['bldrgst_pk'], props['geoidn'],
-                            district, props['grnd_flr'])
+                            props['col_adm_se'], props['grnd_flr'])
             if rec.A23 not in DISTRICTS and rec.A3[:5] not in DISTRICTS:
                 continue
             raw = feature.get('geometry')
@@ -81,30 +76,37 @@ def _read_wfs(path, audit):
 def _read_map(path, audit):
     """충남 전체 ZIP을 풀지 않고 읽는다. DBF 삭제 행이 있어도 SHX 순번으로 같은 도형을 찾는다."""
     with ZipFile(path) as archive:
-        names = [name for name in archive.namelist() if name.lower().endswith('.shp')]
-        if len(names) != 1 or not (hit := re.fullmatch(r'AL_D010_44_(\d{8})\.shp', PurePosixPath(names[0]).name)):
+        names = sorted(name for name in archive.namelist() if name.lower().endswith('.shp'))
+        # 100만 행을 넘으면 동일한 기준일의 (2), (3) 등으로 나뉜다.
+        hits = [re.fullmatch(r'AL_D010_44_(\d{8})(?:\((\d+)\))?\.shp', PurePosixPath(n).name) for n in names]
+        if (not names or not all(hits) or len({h[1] for h in hits}) != 1 or
+                sorted(int(h[2] or 1) for h in hits) != list(range(1, len(names)+1))):
             raise ValueError('충청남도 GIS건물통합정보 전체 SHP ZIP 필요')
-        audit['gisDate'] = datetime.strptime(hit[1], '%Y%m%d').date().isoformat()
-        stem = names[0][:-4]
-        crs = CRS.from_wkt(archive.read(stem+'.prj').decode('utf-8-sig'))
-        if not crs.is_projected or not crs.geodetic_crs.equals(CRS.from_epsg(4737), ignore_axis_order=True):
-            raise ValueError('GIS건물통합정보 투영좌표계 확인 필요')
-        convert = Transformer.from_crs(crs, 5179, always_xy=True).transform
-        with archive.open(stem+'.shp') as shp, archive.open(stem+'.shx') as shx, archive.open(stem+'.dbf') as dbf, \
-                shapefile.Reader(shp=shp, shx=shx, dbf=dbf, encoding='cp949') as data:
-            if (data.shapeType != shapefile.POLYGON or data.numShapes != data.numRecords or
-                    [f[0] for f in data.fields[1:]] != [f'A{i}' for i in range(29)]):
-                raise ValueError('GIS건물통합정보 열 또는 도형 확인 필요')
-            for rec in data.iterRecords(fields=FIELDS):
-                if rec.A23 not in DISTRICTS and rec.A3[:5] not in DISTRICTS:
-                    continue
-                feature = data.shape(rec.oid)
-                geom = None
-                if feature.shapeType == shapefile.POLYGON:
-                    poly = sh.geometry.shape(feature.__geo_interface__)
-                    if poly.is_valid and not poly.is_empty and poly.area > 0:
-                        geom = sh.transform(poly, convert, interleaved=False)
-                yield rec, geom
+        audit['gisDate'] = datetime.strptime(hits[0][1], '%Y%m%d').date().isoformat()
+        for name in names:
+            yield from _shapes(archive, name[:-4])
+
+
+def _shapes(archive, stem):
+    crs = CRS.from_wkt(archive.read(stem+'.prj').decode('utf-8-sig'))
+    if not crs.is_projected or not crs.geodetic_crs.equals(CRS.from_epsg(4737), ignore_axis_order=True):
+        raise ValueError('GIS건물통합정보 투영좌표계 확인 필요')
+    convert = Transformer.from_crs(crs, 5179, always_xy=True).transform
+    with archive.open(stem+'.shp') as shp, archive.open(stem+'.shx') as shx, archive.open(stem+'.dbf') as dbf, \
+            shapefile.Reader(shp=shp, shx=shx, dbf=dbf, encoding='cp949') as data:
+        if (data.shapeType != shapefile.POLYGON or data.numShapes != data.numRecords or
+                [f[0] for f in data.fields[1:]] != [f'A{i}' for i in range(29)]):
+            raise ValueError('GIS건물통합정보 열 또는 도형 확인 필요')
+        for rec in data.iterRecords(fields=FIELDS):
+            if rec.A23 not in DISTRICTS and rec.A3[:5] not in DISTRICTS:
+                continue
+            feature = data.shape(rec.oid)
+            geom = None
+            if feature.shapeType == shapefile.POLYGON:
+                poly = sh.geometry.shape(feature.__geo_interface__)
+                if poly.is_valid and not poly.is_empty and poly.area > 0:
+                    geom = sh.transform(poly, convert, interleaved=False)
+            yield rec, geom
 
 
 def _serial(row):
@@ -122,7 +124,8 @@ def _match(records, homes, areas, audit):
     hits = {}
     for rec, geom in records:
         audit['gisRows'] += 1
-        serial = (rec.A23, rec.A19)
+        district = rec.A3[:5] if rec.A23 == '44130' and rec.A3[:5] in DISTRICTS else rec.A23
+        serial = (district, rec.A19)
         keys = [('A1', rec.A1)]
         if rec.A21 and rec.A21 != 'NN':
             keys.append(('A21', rec.A21))

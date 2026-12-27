@@ -1,5 +1,6 @@
 """공개 지도에는 대장번호·지번·주소 없이 연구용 번호와 분석에 사용한 항목만 제공한다."""
 from collections import Counter
+import shapely as sh
 
 from ..shelters import ROOT, write_json
 from .population import lonlat
@@ -11,7 +12,20 @@ def offsets(polygons, center):
         if len(ring) < 4 or tuple(ring[0]) != tuple(ring[-1]):
             raise ValueError('건물 외곽선이 닫히지 않았습니다.')
         return [round((v-center[i])*1e6) for pt in ring[:-1] for i, v in enumerate(pt)]
-    return [[ring_offsets(ring) for ring in poly] for poly in polygons]
+    packed = [[ring_offsets(ring) for ring in poly] for poly in polygons]
+    parts = [sh.Polygon(rings[0], rings[1:]) for rings in
+             [[list(zip(r[::2], r[1::2])) for r in poly] for poly in packed]]
+    rounded = sh.MultiPolygon(parts)
+    if rounded.is_valid:
+        return packed
+    # 매우 짧은 변이 반올림으로 교차하는 경우만 보정한다. 대표점과 면적은 별도 검증한다.
+    snapped = sh.set_precision(rounded.buffer(0), 1)
+    if (not snapped.is_valid or snapped.is_empty or not snapped.contains(sh.Point(0, 0))
+            or abs(snapped.area-rounded.area) > .001*rounded.area):
+        raise ValueError('건물 대표점 또는 외곽선 정밀도 검증 오류')
+    parts = sh.geometry.mapping(snapped)['coordinates']
+    return [[[int(v) for pt in ring[:-1] for v in pt] for ring in poly]
+            for poly in ([parts] if snapped.geom_type == 'Polygon' else parts)]
 
 
 def add_homes(data, cells, audit):

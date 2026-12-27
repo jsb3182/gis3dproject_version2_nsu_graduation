@@ -137,6 +137,16 @@ class MatchingTests(unittest.TestCase):
 
 
 class WfsTests(unittest.TestCase):
+    def test_chungnam_multipart_shp_uses_both_parts(self):
+        combined = io.BytesIO()
+        with ZipFile(combined, 'w') as dest:
+            for i, suffix in enumerate(('', '(2)'), 1):
+                with ZipFile(archive([feature(i, A23='44130')], 'AL_D010_44_20261209'+suffix)) as source:
+                    for name in source.namelist():
+                        dest.writestr(name, source.read(name))
+        _, audit = building_demand(combined, [title(1), title(2)], {CODE: dict(people=20, older=8)}, AREAS, GRID)
+        self.assertEqual(audit['matched'], 2)
+
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
