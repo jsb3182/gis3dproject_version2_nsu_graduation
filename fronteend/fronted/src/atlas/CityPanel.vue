@@ -2,6 +2,8 @@
 import {computed,reactive,ref,watch} from 'vue'
 import {ArrowLeft,ChevronDown,MapPinPlus,Play,RotateCcw,Settings2} from '@lucide/vue'
 import CityResults from './CityResults.vue'
+import CityActivity from './CityActivity.vue'
+import CityForecast from './CityForecast.vue'
 import CityEvidence from './CityEvidence.vue'
 import CityScenario from './CityScenario.vue'
 import {aiLabels} from './cityResearch.js'
@@ -62,6 +64,11 @@ function setPlan(id) {
     <div v-if="busy" role="status" class="city-working">보행 경로와 배치 대안을 계산하고 있습니다.</div>
     <template v-if="c.result">
       <p v-if="c.preview" class="route-note">재생 중 · 기존 경로는 청록색, 새 경로는 보라색입니다. 주황색 점은 65세 이상, 점선은 도로 연결 추정 구간입니다.</p>
+      <template v-if="c.result.activity">
+        <CityActivity :c="c" :busy="busy" @apply="apply" @plan="setPlan" @pick="emit('pick',$event)" @play="emit('play',false)"/>
+        <CityForecast :forecast="c.result.activity.forecast"/>
+      </template>
+      <p v-else role="alert">건물·이동량 집계를 불러오지 못해 상주 기준만 표시합니다. <button class="quiet" @click="c.load()">다시 시도</button></p>
       <CityEvidence :c="c" @plan="setPlan" @pick="emit('pick',$event)"/>
       <CityScenario ref="scenario" :c="c" :busy="busy" @apply="apply" @locate="choose('fire',$event)"
         @zoom="emit('zoom',$event)" @play="emit('play',$event)"/>
@@ -116,6 +123,11 @@ function setPlan(id) {
       <div class="city-views">
         <label>지도 표시<select v-model="c.metric" @change="c.after=true;c.stop()">
           <option v-for="(label,key) of metricNames" :value="key" :key="key">{{label}} 비율</option>
+          <optgroup v-if="c.result.activity" label="건물 용도별 대피">
+            <option value="population">대피 수요</option>
+            <option v-if="c.result.activity.id!=='home'" value="change">상주 대비 증감</option>
+            <option value="remaining">미도착</option>
+          </optgroup>
           <optgroup v-if="c.result.ai" label="기본 10분 보행권">
             <option v-for="(label,key) of aiLabels" :key="key" :value="key">{{label}}</option>
           </optgroup>

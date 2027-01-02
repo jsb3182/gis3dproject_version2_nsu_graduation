@@ -637,6 +637,11 @@ onUnmounted(() => {
           <span v-if="!p.after && comparingPlan"><i style="background:#985016"></i>{{p.weighted?'미배정':'시간 내 경로 없음'}}</span>
           <span v-if="a.mode==='3d' && !p.after && !comparingPlan">설치 전 · 10분 기준</span>
         </div>
+        <div v-else-if="city && d.layer?.activity && d.status==='ready'" :class="['legend','floating','thematic-key','activity-key',{raised:cityPlaying}]">
+          <div><b>{{d.layer.meta.title}}</b>단위 · 명</div>
+          <div v-if="d.layer.hot.length" class="breaks"><span v-for="step in d.layer.buckets" :key="step.label"><i :style="{background:step.color}"></i>{{step.label}}</span></div>
+          <div v-else>해당 구역에 표시할 값 없음</div>
+        </div>
         <div v-else-if="!cityPlaying && thematic && d.status==='ready' && d.layer && a.mode!=='3d'" :class="['legend','floating','thematic-key',{raised:playingView}]">
           <div><b>{{d.layer.meta.title}}</b><span v-if="d.metric!=='heat'">{{d.layer.meta.unit}}</span><span v-else>상대 밀도</span>
             <span class="empty-swatch"><i :style="{background:noData}"></i>자료 없음</span></div>

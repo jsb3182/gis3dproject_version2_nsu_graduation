@@ -1,8 +1,9 @@
 import {loadCity} from './cityData.js'
 import {computeCity} from './cityEngine.js'
 import {analyzeCityAI,aiValidation} from './cityAI.js'
+import {loadActivity,activityScenarios,activitySummary} from './cityActivity.js'
 
-let graph,ai
+let graph,ai,study
 self.onmessage=async ({data})=>{
   try {
     graph??=await loadCity()
@@ -14,7 +15,20 @@ self.onmessage=async ({data})=>{
         ai=null
       }
     }
-    self.postMessage({result:computeCity(graph,data,ai)})
+    // 보조 자료에 장애가 있어도 기본 보행망 계산을 유지한다.
+    const settings={activity:'home',percent:5,weight:'count',connected:false,robust:false,...data}
+    if(!study) {
+      try { study=await loadActivity(graph) }
+      catch {
+        if(settings.activity!=='home'||settings.robust) throw Error('용도별 집계를 불러오지 못했습니다. 다시 시도해 주세요.')
+      }
+    }
+    const scenarios=study ? activityScenarios(graph,study,settings) : null
+    const current=scenarios?.find(s=>s.id===settings.activity)
+    const active=current ? {...graph,cells:current.cells,areas:current.areas} : graph
+    const result=computeCity(active,settings,ai,settings.robust ? scenarios : null)
+    if(current) result.activity=activitySummary(graph,study,current)
+    self.postMessage({result})
   } catch(error) {
     self.postMessage({error:graph ? error.message : '시 전체 보행망을 불러오지 못했습니다. 다시 시도해 주세요.'})
   }

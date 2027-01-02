@@ -38,6 +38,13 @@
 .thematic-key .breaks{align-items:end;font-size:10px;color:#354962}
 .thematic-key .breaks span:not(:last-child){flex:1;padding-right:1px;min-width:33px}
 .thematic-key .breaks i{display:block;width:100%;margin-bottom:2px}
+.thematic-key.activity-key{pointer-events:none;width:max-content}
+.thematic-key.activity-key .breaks{display:grid;grid-auto-flow:column;grid-auto-columns:max-content;gap:8px}
+.thematic-key.activity-key .breaks span{width:auto;padding:0;text-align:center;min-width:36px;margin:0;white-space:nowrap}
+@container map-area (max-width:420px){
+  .thematic-key.activity-key .breaks{gap:4px}
+  .thematic-key.activity-key .breaks span{font-size:10px;min-width:30px}
+}
 @media(max-width:1260px){
   .appbar nav{gap:8px}
   .appbar nav button{padding:0 6px;gap:5px}

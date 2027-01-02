@@ -5,6 +5,8 @@ import {cityFrame,cityLayer,tripsFor} from './cityPlayback.js'
 import {findPlan} from './cityPlans.js'
 import {hazardRadius} from './cityHazard.js'
 import {aiLabels,researchLayer} from './cityResearch.js'
+import {activityLayer} from './map/activityHeat.js'
+import {remainingPoints} from './cityActivity.js'
 
 export function useCity(atlas) {
   const rows=shallowRef([])
@@ -45,8 +47,11 @@ export function useCity(atlas) {
     }
     compute().then(data=>{
       result.value=data
-      metric.value='all'
-      planId.value=data.settings.manual?'manual':(data.ai && options.minutes && planId.value==='ai'?'ai':'nsga')
+      const heat=['population','change','remaining'].includes(metric.value)
+      metric.value=data.activity && options.activity && (options.activity!=='home'||heat) ?
+        (heat && !(metric.value==='change'&&options.activity==='home') ? metric.value : 'population') : 'all'
+      planId.value=data.settings.manual?'manual':data.robust&&planId.value==='robust'?'robust':
+        (data.ai && options.minutes && planId.value==='ai'?'ai':'nsga')
       after.value=true
       status.value='ready'
     }).catch(e=>{
@@ -57,8 +62,19 @@ export function useCity(atlas) {
   const plan=computed(()=>findPlan(result.value,planId.value))
   const current=computed(()=>rows.value.find(r=>r.code===selected.value))
   const frame=computed(()=>current.value ? [current.value] : rows.value)
+  // 일시 정지와 직접 탐색 시에는 정확한 초를 표시하고 자동 재생 중에는 30초 단위로 집계한다.
+  const heatSecond=computed(()=>running.value?Math.floor(seconds.value/30)*30:seconds.value)
   const layer=computed(()=>{
     if(!plan.value) return null
+    const r=result.value
+    if(r.activity && ['population','change','remaining'].includes(metric.value)) {
+      const remaining=metric.value==='remaining'
+      const t=remaining ? (preview.value ? heatSecond.value : 60*r.settings.minutes) : 0
+      const points=remaining ? remainingPoints(r,plan.value,t,after.value,senior.value) : r.activity.points
+      const layer=activityLayer(rows.value,points,metric.value,selected.value)
+      if(remaining) layer.meta.title=(senior.value?'고령층 ':'')+'미도착 · '+Math.floor(t/60)+'분 '+(t%60)+'초'
+      return layer
+    }
     if(aiLabels[metric.value] && result.value.ai && !preview.value)
       return researchLayer(rows.value,result.value.ai,metric.value)
     return cityLayer(rows.value,plan.value,aiLabels[metric.value]?'all':metric.value,after.value)
@@ -88,6 +104,7 @@ export function useCity(atlas) {
   const end=computed(()=>60*(result.value?.settings.minutes||10))
   function play(only=false) {
     detoursOnly.value=only
+    if(only && metric.value==='remaining') metric.value='all'
     preview.value=true
     seconds.value=0
     running.value=true

@@ -2,8 +2,9 @@
 import {addedWalkSeconds,findPlan,optionLabel,representativePlans} from './cityPlans.js'
 import {routeImpact,hazardNames} from './cityResearch.js'
 import {hazardRadius} from './cityHazard.js'
+import {uses,weights,modelNames} from './cityActivity.js'
 const methods=new Map([
-  ['ai','NSGA-II AI 연계안'],
+  ['ai','NSGA-II AI 연계안'],['robust','강건 NSGA-II'],
   ['nsga','NSGA-II'],['ga','유전 알고리즘'],['greedy','탐욕법'],['random','무작위'],
   ['median','P-Median 근사'],['mclp','MCLP 근사'],['manual','직접 지정']
 ])
@@ -44,13 +45,14 @@ function quote(v) {
 export function cityCSV(result,id) {
   const plan=selection(result,id)
   const s=result.settings??{}
-  const head=['구','법정동·리','지도 코드','법정동코드','주민등록 기준일','주민등록 인구','65세 이상',
+  const head=['구','법정동·리','지도 코드','법정동코드','주민등록 기준일',result.activity?'분석 수요(명)':'주민등록 인구','65세 이상',
     '설치 전 배정(명)','설치 후 배정(명)','증가(명)','설치 후 배정률(%)','설치 후 65세 이상 배정(명)','미배정(명)',
     ...causes.map(([,title])=>title+'(명)'),'배치안','제한시간(분)','실제 추가 수','신규 정원(명/곳)',
     '고령 가중치(%)','신호 대기(초)','혼잡 가중치(%)','토지 필터','폐쇄 시설','시나리오 경도','시나리오 위도','초기 반경(m)',
     '지정 경도','지정 위도','보행망 기준일','주거용 주건축물 수','대장·건물 일대일 연결 수','난수 시드','선정 노드 번호',
     '시나리오','분당 확산(m)','확산 시작(초)','혼잡 구간 가산(%)','연결 출발점','미연결 출발점',
     '기본 10분 GNN 도달','기본 10분 로지스틱 도달','기본 10분 보행망 도달','GNN 오판','GNN 누락']
+  if(result.activity) head.push('주민등록 인구','상주 대비 증감(명)','활동 가정','재배분 비율(%)','배분 방식','미연결 인구 고정','강건 비교 비율(%)')
   const rows=(plan.areas??[]).map(a=>{
     const code=String(a.code??'')
     const observed=available(a.people)
@@ -65,7 +67,9 @@ export function cityCSV(result,id) {
       result.osm,value(a.ledger?.housing),value(a.matched),value(s.seed),plan.ids?.join(' / '),
       s.bottleneck?'혼잡':s.fire?hazardNames[s.fire.kind??'fire']:'없음',
       s.fire?s.fire.growth??0:null,s.fire?s.fire.delay??0:null,value(s.bottleneck?.penalty),
-      ai?.total,ai?.unlinked,...['gnn','logistic','reachable','falsePositive','missed'].map(k=>ai?.total?value(ai[k]):null)]
+      ai?.total,ai?.unlinked,...['gnn','logistic','reachable','falsePositive','missed'].map(k=>ai?.total?value(ai[k]):null),
+      ...(result.activity?[result.activity.baseline[code],delta(a.people,result.activity.baseline[code]),
+        uses[s.activity],s.activity==='home'?0:s.percent,weights[s.weight],s.connected?'예':'아니요',result.robust?s.percent:null]:[])]
   })
   return '\uFEFF'+[head,...rows].map(row=>row.map(quote).join(',')).join('\r\n')+'\r\n'
 }
@@ -92,6 +96,31 @@ function conditions(s) {
     ['난수 시드',value(s.seed)]
   ]
   return '<dl>'+items.map(([k,v])=>`<div><dt>${escape(k)}</dt><dd>${escape(v)}</dd></div>`).join('')+'</dl>'
+}
+
+function activityReport(result) {
+  const {activity:a,settings:s,robust:r}=result
+  if(!a) return ''
+  const f=a.forecast
+  const models=f.series.flatMap(row=>row.models.map(m=>[row.gu+' '+row.flow,modelNames[m.id],
+    fmt(m.mae),fmt(m.wape,'%'),fmt(m.predicted),m.id===row.selected?'선택':'']))
+  let body='<section><h2>건물 용도별 대피 수요 · '+escape(uses[a.id])+'</h2><p>'+
+    (a.id==='home'?'상주 기준의 출발점과 인구를 유지했습니다.':'각 구 65세 미만의 '+fmt(s.percent,'%')+
+      '를 재배분했습니다. 대상 '+fmt(a.assigned,'명')+' 중 격자별 순증가 합계는 '+fmt(a.net,'명')+'입니다.')+
+    ' '+escape(weights[s.weight])+' · '+(s.connected?'미연결 인구 고정':'전체 출발점')+' · 미연결 '+fmt(a.unlinked,'명')+
+    '</p><small>복합은 세 용도에 같은 비중을 둡니다. 건물 수를 사용한 가정이며 실제 재실 기록은 없습니다.</small></section>'
+  if(r) {
+    body+='<section><h2>강건 NSGA-II와 기본안의 교차 평가</h2><p>각 조합은 고정하고 상주 외 네 조건에 '+
+      fmt(s.percent,'%')+'를 적용했습니다. 고령은 설치 후 65세 이상 배정 인원입니다.</p>'+
+      table(['수요','설치 전','기본안','강건안','기본 고령','강건 고령','기본 RMS','강건 RMS'],
+        r.rows.map(({id,before,nsga:n,robust:q})=>[uses[id],fmt(before),fmt(n.served),fmt(q.served),fmt(n.older),fmt(q.older),
+          fmt(n.worstRate*100,'%'),fmt(q.worstRate*100,'%')]))+
+      '<small>RMS는 동·리별 미배정률을 인구로 가중한 제곱평균제곱근으로 낮을수록 좋습니다. 활성 수요에 따라 후보군이 달라질 수 있습니다.</small></section>'
+  }
+  return body+'<section><h2>관외 주간 이동량 예측 · '+escape(f.next)+'</h2><p>'+escape(f.source)+' '+fmt(f.weeks,'주')+
+    '를 사용했습니다. '+escape(f.validation.start)+'부터 '+escape(f.validation.end)+'까지 '+fmt(f.validation.weeks,'주')+
+    '의 전체 절대오차를 전체 관측량으로 나눈 WAPE로 모델을 선택했습니다. 이동 건수를 격자 인원으로 바꾸지 않았습니다.</p>'+
+    table(['구 · 방향','예측 방식','평균 절대오차(건)','WAPE','예측(건)','채택'],models)+'</section>'
 }
 
 function scenarios(result,plan) {
@@ -209,6 +238,7 @@ ${summary(result,plan)}
 <section><h2>시뮬레이션 조건</h2>${conditions(s)}</section>
 <section><h2>배치 방법별 비교</h2>${comparison(result,plan)}
 <small>공통 후보 선별은 ${fmt(prep?.prepTests,'회')} 평가에 ${fmt(prep?.prepMs,'ms')}가 걸렸습니다. 표에는 각 방법의 개별 탐색 시간을 표시합니다. 실행 환경에 따라 시간이 달라지며 최적해를 보장하지 않습니다.</small></section>
+${activityReport(result)}
 ${scenarios(result,plan)}
 ${frontierTable(result,plan)}
 <section><h2>선택한 배치안의 후보지</h2>${candidates(plan.pins,areas)}

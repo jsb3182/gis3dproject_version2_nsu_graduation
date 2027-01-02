@@ -5,12 +5,13 @@ import {num,km} from './locations.js'
 import {downloadCityReport,downloadCityCSV} from './cityReport.js'
 import {findPlan,optionLabel} from './cityPlans.js'
 import CityFrontier from './CityFrontier.vue'
+import {uses} from './cityActivity.js'
 
 const props=defineProps({
   result:{type:Object,required:true},selectedId:String,code:String,metric:{type:String,default:'all'},
 })
 const emit=defineEmits(['plan','pick','zoom','metric'])
-const methods={nsga:'NSGA-II',ai:'AI 연계',ga:'단일 GA',greedy:'탐욕법',random:'무작위',median:'P-Median',mclp:'MCLP',manual:'직접 지정'}
+const methods={nsga:'NSGA-II',robust:'강건안',ai:'AI 연계',ga:'단일 GA',greedy:'탐욕법',random:'무작위',median:'P-Median',mclp:'MCLP',manual:'직접 지정'}
 const status={priority:'우선 검토',review:'확인 필요',exclude:'연구상 제외'}
 const causes={network:'보행망 미연결',time:'시간 초과',slow:'경사·보행 지연',capacity:'정원 부족',hazard:'재난 차단'}
 const selected=computed(()=>findPlan(props.result,props.selectedId) ?? props.result.plans[0])
@@ -54,7 +55,7 @@ async function download(save) {
       <div class="total"><strong>{{num(selected.served)}}명</strong><b>{{delta(selected.gain)}}명</b></div>
       <div class="pair"><span>설치 전</span><b>{{num(result.before.served)}}명</b></div>
       <div class="pair"><span>65세 이상 배정</span><b>{{num(result.before.older)}} → {{num(selected.older)}}명</b></div>
-      <p>등록인구 {{num(result.people)}}명 중 65세 이상 {{num(result.older)}}명</p>
+      <p>{{uses[result.activity?.id]||'상주 기준'}} · 전체 {{num(result.people)}}명 중 65세 이상 {{num(result.older)}}명</p>
     </section>
 
     <CityFrontier :result="result" :plan="selected" @plan="emit('plan',$event)"/>

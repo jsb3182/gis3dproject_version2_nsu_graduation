@@ -56,6 +56,24 @@ test('보고서는 외부 문자열을 HTML로 삽입하지 않고 CSV는 수식
   assert.equal(csv.trimEnd().split('\r\n').length,3)
 })
 
+test('활동 수요는 상주 인구와 분리해 내보내고 강건 교차 지표와 주간 예측을 구별한다',()=>{
+  const r=sample()
+  Object.assign(r.settings,{activity:'work',percent:5,weight:'count',connected:true})
+  r.plans[1].id='robust'
+  r.activity={id:'work',assigned:6,net:4,unlinked:0,baseline:{44131104:116,4413325033:null},
+    forecast:{next:'2026.12.2주차',weeks:205,source:'주간 자료',validation:{weeks:48},
+      series:[{gu:'서북구',flow:'유출',selected:'forest',models:[{id:'forest',predicted:295900,wape:3.75,mae:123}]}]}}
+  const score={served:80,older:17,worstRate:0.609}
+  r.robust={rows:[{id:'work',before:51,nsga:score,robust:score}]}
+  const html=cityReportHTML(r,'robust')
+  for(const s of ['강건 NSGA-II','60.9%','주간 이동량 예측','랜덤 포레스트','3.75%']) assert.ok(html.includes(s))
+  const [head,missing,row]=cityCSV(r,'robust').trimEnd().split('\r\n')
+  assert.match(head,/분석 수요/)
+  assert.ok(row.includes('"116","4","공장·업무","5","건물 수 비례"'))
+  assert.ok(missing.includes('"","","공장·업무"'))
+  assert.equal(head.split('","').length,row.split('","').length)
+})
+
 test('CSV는 지도 코드와 대장 코드를 구분하고 결측을 0으로 변환하지 않는다',()=>{
   const csv=cityCSV(sample(),'nsga')
   assert.ok(csv.startsWith('\uFEFF'))
