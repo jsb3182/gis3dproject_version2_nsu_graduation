@@ -2,6 +2,7 @@ import {cityRouter, gap, speeds, crowding} from './cityRouter.js'
 import {optimizeCity} from './cityOptimize.js'
 import {validateHazard} from './cityHazard.js'
 import {riskShare} from './cityResearch.js'
+import {validateDemands,robustEvaluation} from './cityRobust.js'
 
 export const presets={minutes:10,count:3,capacity:3887,priority:0,seed:42,land:'review',delay:15,crowd:0,closed:'',fire:null,bottleneck:null,manual:null}
 const byTime=(a,b)=>a.time-b.time || a.key-b.key || a.site-b.site
@@ -32,16 +33,17 @@ export function allocate(trips,need,stock,record) {
   }
 }
 
-export function computeCity(data,options={},ai=null) {
+export function computeCity(data,options={},ai=null,scenarios=null) {
   const settings={...presets,...options}
   validate(settings)
+  if(scenarios!==null) validateDemands(data,scenarios)
   const {areas,cells,sites}=data
   const limit=settings.minutes*60
   const router=cityRouter(data,settings)
   const actualByNode=new Map(), candidates=new Map()
   const closedById=settings.closedId!=null && settings.closedId!==''
   const blocks=!!(settings.fire||settings.closed||closedById)
-  const beforeTrips=[], existing=[], reason=[], remaining=new Int32Array(cells.length*2)
+  const beforeTrips=[], existing=[], reason=[]
   const siteIds=new Map()
   const points=new Map()
   let people=0, older=0
@@ -77,28 +79,35 @@ export function computeCity(data,options={},ai=null) {
     if(reachable.size) table.set(index,reachable)
     return reached
   }
+  function routes(cell,key,links,goals) {
+    let linked=false
+    const group=key%2
+    for(const node of router.search(cell,group)) {
+      if(goals.has(node)) goals.get(node).push({site:node,key,time:router.dist[node]})
+      for(const id of siteIds.get(node)||[]) {
+        const site=actualByNode.get(id)
+        if(!site) continue
+        const time=router.dist[node]+finishCost(site,cell,group,false)
+        if(time<=limit) {
+          linked=true
+          links.push({site:id,key,time})
+        }
+      }
+    }
+    return linked
+  }
+  const demand=(cell,group)=>group ? cell.older : cell.people-cell.older
   for(const [i,cell] of cells.entries()) {
     people+=cell.people
     older+=cell.older
     let flat
     for(let group=0;group<=1;group++) {
       const key=i*2+group
-      remaining[key]=group ? cell.older : cell.people-cell.older
-      if(!remaining[key]) continue
+      const active=demand(cell,group)
+      if(!active && !scenarios?.some(s=>demand(s.cells[i],group))) continue
       if(cell.node<0) { reason[key]='network'; continue }
-      let linked=false
-      for(const node of router.search(cell,group)) {
-        if(candidates.has(node)) candidates.get(node).push({site:node,key,time:router.dist[node]})
-        for(const id of siteIds.get(node)||[]) {
-          const site=actualByNode.get(id)
-          if(!site) continue
-          const time=router.dist[node]+finishCost(site,cell,group,false)
-          if(time<=limit) {
-            linked=true
-            existing.push({site:id,key,time})
-          }
-        }
-      }
+      const linked=routes(cell,key,existing,candidates)
+      if(!active) continue
       if(linked) reason[key]='capacity'
       else if(blocks && possible(cell,group,'clear',key,clearGoals)) reason[key]='hazard'
       else {
@@ -107,24 +116,69 @@ export function computeCity(data,options={},ai=null) {
       }
     }
   }
-  const before={served:0,older:0,areas:{}}
-  allocate(existing.sort(byTime),remaining,new Map([...actualByNode].map(([id,s])=>[id,s.capacity])),(t,n)=>{
-    before.served+=n
-    before.older+=(t.key%2)*n
-    const code=cells[t.key>>1].code
-    before.areas[code]=(before.areas[code]||0)+n
-    beforeTrips.push({...t,n})
-  })
+  // 출발점별 혼잡 배율이 같으면 탐색 결과를 공유한다. 인구가 달라진 각 조건에서
+  // 기존 시설 배정과 잔여 수요는 독립적으로 다시 계산한다.
+  function prepare(scenario,record=false) {
+    const {id,cells:other,areas:districts}=scenario
+    const remaining=new Int32Array(cells.length*2)
+    let links=existing, goals=candidates
+    const changed=new Set()
+    for(const [i,cell] of other.entries()) {
+      remaining[2*i]=demand(cell,0)
+      remaining[2*i+1]=demand(cell,1)
+      if(settings.crowd && crowding(cell,settings)!==crowding(cells[i],settings)) changed.add(i)
+    }
+    if(changed.size) {
+      const reuse=t=>!changed.has(t.key>>1)
+      links=existing.filter(reuse)
+      goals=new Map([...candidates].map(([u,rows])=>[u,rows.filter(reuse)]))
+      for(const i of changed) {
+        for(const key of [2*i,2*i+1]) if(remaining[key]) routes(other[i],key,links,goals)
+      }
+      links.sort(byTime)
+    }
+    const before={served:0,older:0,areas:{}}
+    allocate(links,remaining,new Map([...actualByNode].map(([key,s])=>[key,s.capacity])),(t,n)=>{
+      before.served+=n
+      before.older+=(t.key%2)*n
+      const code=cells[t.key>>1].code
+      before.areas[code]=(before.areas[code]||0)+n
+      if(record) beforeTrips.push({...t,n})
+    })
+    return {id,areas:districts,remaining,before,goals}
+  }
+  existing.sort(byTime)
+  const active=prepare(data,true)
+  const {before,remaining}=active
   const pool=[]
   for(const [k,trips] of candidates) {
     if(trips.some(t=>remaining[t.key]>0)) pool.push(points.get(k))
   }
+  // 모든 기법 및 강건안의 교차 평가에 같은 시설별 정원·도착 순서 규칙을 쓴다.
+  function additional(ids,scenario,record) {
+    const need=scenario.remaining.slice(), gains={}
+    let gain=0, senior=0, saved=0
+    const trips=ids.flatMap(id=>scenario.goals.get(id)).sort(byTime)
+    const stock=new Map(ids.map(id=>[id,settings.capacity]))
+    allocate(trips,need,stock,(t,n)=>{
+      const code=cells[t.key>>1].code
+      gain+=n
+      senior+=n*(t.key%2)
+      gains[code]=(gains[code]||0)+n
+      saved+=n*(limit-t.time)
+      if(record) record(t,n)
+    })
+    return {need,gains,trips,stock,gain,senior,saved}
+  }
   const vulnerability=ai ? cells.map(c=>riskShare(ai.areas[c.code])??0) : null
   // 후보 단독·조합 평가에서는 경로 도형을 복제하지 않는다.
   function evaluate(ids,full=false) {
-    const need=remaining.slice(), gains={}, flows=[], available=new Set()
-    let gain=0, senior=0, saved=0, vulnerable=0, coverage=0, median=(people-before.served)*limit*2
-    const trips=ids.flatMap(id=>candidates.get(id)).sort(byTime)
+    const flows=[], available=new Set()
+    let vulnerable=0, coverage=0, median=(people-before.served)*limit*2
+    const {need,gains,trips,stock,gain,senior,saved}=additional(ids,active,(t,n)=>{
+      if(vulnerability) vulnerable+=n*vulnerability[t.key>>1]
+      if(full) flows.push({...t,n})
+    })
     for(const {key,time} of trips) {
       if(!available.has(key)) {
         available.add(key)
@@ -132,16 +186,6 @@ export function computeCity(data,options={},ai=null) {
         median-=(limit*2-time)*remaining[key]
       }
     }
-    const stock=new Map(ids.map(id=>[id,settings.capacity]))
-    allocate(trips,need,stock,(t,n)=>{
-      const code=cells[t.key>>1].code
-      gain+=n
-      if(vulnerability) vulnerable+=n*vulnerability[t.key>>1]
-      senior+=n*(t.key%2)
-      gains[code]=(gains[code]||0)+n
-      saved+=n*(limit-t.time)
-      if(full) flows.push({...t,n})
-    })
     const equity=Object.keys(gains).filter(code=>gains[code]*10>=areas[code].people).length
     if(!full) return {gain,older:senior,equity,saved,median,coverage,vulnerable}
     const rows=Object.fromEntries(Object.entries(areas).map(([code,r])=>[code,{...r,code,
@@ -163,7 +207,9 @@ export function computeCity(data,options={},ai=null) {
     return {gain,served:before.served+gain,older:before.older+senior,equity,saved,median,coverage,
       pins,areas:Object.values(rows),flows,...(ai ? {vulnerable} : {})}
   }
-  const comparisons=optimizeCity({candidates:pool,count:settings.count,priority:settings.priority,seed:settings.seed,evaluate,withAI:!!ai})
+  const robust=scenarios && robustEvaluation(scenarios.map(s=>prepare(s)),additional,people)
+  const comparisons=optimizeCity({candidates:pool,count:settings.count,priority:settings.priority,seed:settings.seed,
+    evaluate,withAI:!!ai,robust:robust?.evaluate})
   if(settings.manual) {
     const ordered=[...candidates.keys()].map(id=>points.get(id)).sort((a,b)=>gap(a,settings.manual)-gap(b,settings.manual))
     if(!ordered.length||gap(ordered[0],settings.manual)>400) throw Error('선택한 위치 400m 안에 조건에 맞는 교차점이 없습니다. 위치나 토지 조건을 바꿔 주세요.')
@@ -209,5 +255,6 @@ export function computeCity(data,options={},ai=null) {
     }
   }
   return {settings,people,older,before,beforeTrips,plans,alternatives,tracks,osm:data.osm,registration:data.registration,
+    ...(robust ? {robust:robust.compare(plans)} : {}),
     counts:data.counts,audit:data.audit,sites,ai,initialBlocked:router.initialBlocked,bottleneckLinks:router.bottleneckLinks,blocked:router.blocked,eligible:pool.length}
 }

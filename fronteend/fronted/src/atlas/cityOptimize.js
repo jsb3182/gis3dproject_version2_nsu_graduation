@@ -23,17 +23,19 @@ function shuffle(items,draw) {
 }
 
 // 각 기법은 자기 평가 결과만 재사용한다. 경로 등 부가 자료는 조합마다 저장하지 않는다.
-function evaluator(evaluate,priority,withAI=false) {
+function evaluator(evaluate,priority,withAI=false,robust=false) {
   const cache=new Map()
   function score(sites) {
     const ids=sites.slice().sort(ascending), key=ids.join(',')
     if(!cache.has(key)) {
-      const {gain,older,equity,saved,median,coverage,vulnerable}=evaluate(ids)
+      const {gain,older,equity,saved,median,coverage,vulnerable,improvement}=evaluate(ids)
       if(withAI && (!Number.isFinite(vulnerable)||vulnerable<0||vulnerable>gain+1e-6))
         throw Error('취약도 가중 배정값을 확인하세요.')
-      if(![gain,older,equity,saved,median,coverage].every(Number.isFinite))
+      const extra=robust ? [improvement] : [median,coverage]
+      if(![gain,older,equity,saved,...extra].every(Number.isFinite))
         throw Error('도시 배치 평가값을 확인하세요.')
-      const weighted=(100-priority)*gain+priority*older
+      // 강건안에서만 최악 미배정률 RMS의 감소폭에 총인구를 곱해 인원과 척도를 맞춘다.
+      const weighted=(100-priority)*(gain+(robust ? improvement : 0))+priority*older
       // 추가 배정 1인에 출발 구역의 미도달률만큼 부가 가치를 둔다. 기존 6개 방법은 그대로 둔다.
       cache.set(key,{ids,key,gain,older,equity,saved,median,coverage,
         weighted:withAI ? weighted+100*vulnerable : weighted,
@@ -234,7 +236,7 @@ function frontier(cache,count) {
 }
 
 /** 점 좌표는 WGS84. 평가 함수는 정렬한 후보 ID 목록을 받고 여섯 지표를 반환한다. */
-export function optimizeCity({candidates,count,evaluate,seed=42,priority=0,withAI=false}) {
+export function optimizeCity({candidates,count,evaluate,seed=42,priority=0,withAI=false,robust=null}) {
   const start=performance.now()
   if(!Number.isInteger(count) || count<1 || count>10 || !Number.isFinite(priority) ||
       priority<0 || priority>100 || !Number.isSafeInteger(seed) || typeof evaluate!=='function')
@@ -252,14 +254,20 @@ export function optimizeCity({candidates,count,evaluate,seed=42,priority=0,withA
   const witness=spacingRules.feasible(pool,count)
   const prepMs=performance.now()-start
   // 모든 방법에 같은 후보 수·이격 규칙·정원을 적용해 입지 선정 효과만 비교한다.
-  return (withAI ? [...METHODS,'ai'] : METHODS).map(id=>{
+  const methods=[...METHODS]
+  if(withAI) methods.push('ai')
+  if(robust) methods.push('robust')
+  let baseline
+  return methods.map(id=>{
     const begin=performance.now()
-    const context={pool,...spacingRules,...evaluator(evaluate,priority,id==='ai'),draw:randomSource(seed),
+    const scoring=id==='robust' ? evaluator(robust,priority,false,true) : evaluator(evaluate,priority,id==='ai')
+    const context={pool,...spacingRules,...scoring,draw:randomSource(seed),
       axes:id==='ai' ? [...AXES,'vulnerable'] : AXES,
-      count:witness.length,witness}
+      // 같은 후보 풀의 기본 배치를 강건 탐색의 초기 집단에도 넣고 다섯 조건에서 재평가한다.
+      count:witness.length,witness:id==='robust' ? baseline : witness}
     let ids=[]
     if(witness.length) {
-      if(id==='ga' || id==='nsga' || id==='ai') ids=genetic(context,id!=='ga')
+      if(id==='ga' || id==='nsga' || id==='ai' || id==='robust') ids=genetic(context,id!=='ga')
       else if(id==='random') ids=context.feasible(shuffle(pool,context.draw),witness.length)
       else ids=greedy(context,id==='median'?criterion('median'):id==='mclp'?criterion('coverage'):preferred)
       if(ids.length!==witness.length) ids=witness
@@ -267,7 +275,10 @@ export function optimizeCity({candidates,count,evaluate,seed=42,priority=0,withA
     }
     const plan={id,ids,ms:performance.now()-begin,tests:context.cache.size,pool:pool.length,
       prepMs,prepTests:prep.cache.size}
-    if(id==='nsga') plan.frontier=frontier(context.cache,ids.length)
+    if(id==='nsga') {
+      baseline=ids
+      plan.frontier=frontier(context.cache,ids.length)
+    }
     return plan
   })
 }
