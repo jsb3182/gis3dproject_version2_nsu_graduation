@@ -3,18 +3,22 @@ import {distance} from './locations.js'
 import {readHourly} from './useHourly.js'
 import {cityFrame,cityLayer,tripsFor} from './cityPlayback.js'
 import {findPlan} from './cityPlans.js'
+import {hazardRadius} from './cityHazard.js'
+import {aiLabels,researchLayer} from './cityResearch.js'
 
 export function useCity(atlas) {
   const rows=shallowRef([])
   const result=shallowRef(null),status=ref('idle'),error=ref(''),choosing=ref('')
   const selected=ref(''),planId=ref('nsga'),metric=ref('all'),after=ref(true)
   const preview=ref(false),seconds=ref(0),running=ref(false),senior=ref(false)
+  const placingKind=ref('fire'),detoursOnly=ref(false)
   let worker
   function stop() {
     preview.value=false
     running.value=false
     seconds.value=0
     senior.value=false
+    detoursOnly.value=false
   }
   function run(options={}) {
     if(status.value==='loading') return
@@ -42,7 +46,7 @@ export function useCity(atlas) {
     compute().then(data=>{
       result.value=data
       metric.value='all'
-      planId.value=data.settings.manual?'manual':'nsga'
+      planId.value=data.settings.manual?'manual':(data.ai && options.minutes && planId.value==='ai'?'ai':'nsga')
       after.value=true
       status.value='ready'
     }).catch(e=>{
@@ -53,7 +57,20 @@ export function useCity(atlas) {
   const plan=computed(()=>findPlan(result.value,planId.value))
   const current=computed(()=>rows.value.find(r=>r.code===selected.value))
   const frame=computed(()=>current.value ? [current.value] : rows.value)
-  const layer=computed(()=>plan.value ? cityLayer(rows.value,plan.value,metric.value,after.value) : null)
+  const layer=computed(()=>{
+    if(!plan.value) return null
+    if(aiLabels[metric.value] && result.value.ai && !preview.value)
+      return researchLayer(rows.value,result.value.ai,metric.value)
+    return cityLayer(rows.value,plan.value,aiLabels[metric.value]?'all':metric.value,after.value)
+  })
+  const hazard=computed(()=>{
+    const settings=result.value?.settings
+    if(settings?.bottleneck) return {...settings.bottleneck,kind:'congestion',maxRadius:settings.bottleneck.radius}
+    if(!settings?.fire) return null
+    const fire=settings.fire
+    return {...fire,kind:fire.kind??'fire',radius:hazardRadius(fire,preview.value?seconds.value:0),
+      maxRadius:hazardRadius(fire,settings.minutes*60)}
+  })
   const sites=computed(()=>{
     const pins=after.value && plan.value ? plan.value.pins.map((p,i)=>({...p,
       id:'city-'+i,letter:String.fromCharCode(65+i),virtual:true,
@@ -62,14 +79,15 @@ export function useCity(atlas) {
     return atlas.pinsVisible ? pins.concat(atlas.shelters.filter(s=>s.region==='34011'||s.region==='34012')) : pins
   })
   const trips=computed(()=>preview.value && plan.value ?
-    tripsFor(result.value,plan.value,selected.value,senior.value) : [])
+    tripsFor(result.value,plan.value,selected.value,senior.value,detoursOnly.value) : [])
   const tracks=computed(()=>after.value ? trips.value : trips.value.filter(t=>!t.added))
   const playback=computed(()=>{
     const frame=cityFrame(trips.value,seconds.value,after.value)
     return {previous:frame.before,current:frame.total,dots:frame.dots}
   })
   const end=computed(()=>60*(result.value?.settings.minutes||10))
-  function play() {
+  function play(only=false) {
+    detoursOnly.value=only
     preview.value=true
     seconds.value=0
     running.value=true
@@ -87,7 +105,7 @@ export function useCity(atlas) {
     cleanup(()=>clearInterval(timer))
   })
   onUnmounted(()=>worker?.terminate())
-  return proxyRefs({status,result,error,planId,metric,selected,after,choosing,plan,layer,sites,rows,
+  return proxyRefs({status,result,hazard,placingKind,detoursOnly,error,planId,metric,selected,after,choosing,plan,layer,sites,rows,
     frame,current,scope:'천안시',seconds,preview,running,seniorsOnly:senior,weighted:true,population:{timed:true},tracks,playback,end,stop,toggle,play,run,
     load:()=>run(result.value?.settings)})
 }

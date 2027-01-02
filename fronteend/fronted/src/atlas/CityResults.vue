@@ -10,7 +10,7 @@ const props=defineProps({
   result:{type:Object,required:true},selectedId:String,code:String,metric:{type:String,default:'all'},
 })
 const emit=defineEmits(['plan','pick','zoom','metric'])
-const methods={nsga:'NSGA-II',ga:'단일 GA',greedy:'탐욕법',random:'무작위',median:'P-Median',mclp:'MCLP',manual:'직접 지정'}
+const methods={nsga:'NSGA-II',ai:'AI 연계',ga:'단일 GA',greedy:'탐욕법',random:'무작위',median:'P-Median',mclp:'MCLP',manual:'직접 지정'}
 const status={priority:'우선 검토',review:'확인 필요',exclude:'연구상 제외'}
 const causes={network:'보행망 미연결',time:'시간 초과',slow:'경사·보행 지연',capacity:'정원 부족',hazard:'재난 차단'}
 const selected=computed(()=>findPlan(props.result,props.selectedId) ?? props.result.plans[0])
@@ -75,6 +75,7 @@ async function download(save) {
         <div v-for="p in result.plans.filter(p=>p.id!=='manual')" :key="p.id" class="pair">
           <span>{{methods[p.id]}}</span><b>{{num(p.tests)}}회</b>
         </div>
+        <p v-if="result.ai">AI 연계안은 NSGA-II의 네 목표에 GNN 취약도 점수를 더합니다. 가용 정원과 거리 검증은 동일합니다.</p>
         <p>NSGA-II는 추가 인원·고령층·지역별 개선·시간 절감을 함께 평가합니다.
           최종 선택과 단일 GA, 탐욕법에는 고령층 가중치 {{result.settings.priority}}%를 적용합니다. 무작위는 한 번 추출합니다.</p>
         <p>P-Median은 미배정 벌점을 포함한 총 이동시간을 줄이고, MCLP는 정원 제한 없이 도달 인원을 늘리는 근사 방식입니다.

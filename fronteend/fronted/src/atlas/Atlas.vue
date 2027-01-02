@@ -5,6 +5,7 @@ import { BarChart3, Map as MapIcon, Route, Info, LocateFixed, Layers, Minus, Plu
   Columns2, RotateCw, Axis3d, Crosshair, ExternalLink, Database, LoaderCircle, MessageSquareText, UserRound } from '@lucide/vue'
 import { useHourly, hourlyOrigin, localOrigin, HOURLY_API } from './useHourly.js'
 import {useCity} from './useCity.js'
+import {hazardNames} from './cityResearch.js'
 import { useSiting } from './useSiting.js'
 import { palette as planColors } from './siting.js'
 import SitingTimeline from './SitingTimeline.vue'
@@ -233,15 +234,19 @@ function cityZoom(pin) {
   a.focus={lon:pin.lon,lat:pin.lat,zoom:16}
   open.value=false
 }
-async function playCity() {
+async function playCity(detoursOnly=false) {
   dismiss()
-  c.play()
+  c.play(detoursOnly)
   a.mode='split'
   open.value=false
   await nextTick()
   if(!c.tracks.length) notify('이 조건에서 배정된 경로가 없습니다.')
   const points=c.tracks.flatMap(t=>t.track.coords.map(([lon,lat])=>({lon,lat})))
-  if(points.length) map.value?.fitRegion(points,17,true)
+  if(c.hazard && !c.current) {
+    const {lon,lat,maxRadius}=c.hazard
+    const span=Math.max(maxRadius*1.45,500)
+    map.value?.fitRegion([{lon:lon-span/89100,lat:lat-span/111000},{lon:lon+span/89100,lat:lat+span/111000}],17,true)
+  } else if(points.length) map.value?.fitRegion(points,17,true)
 }
 function cityLocation(point) {
   if(!city.value || !c.choosing) return
@@ -284,8 +289,8 @@ watch(()=>city.value && c.result,(r,last)=>{
   // 조건 변경 때 전체 보기 이벤트가 사용자가 찍은 위치를 덮지 않도록 한다.
   const moved=key=>r.settings[key] && JSON.stringify(r.settings[key])!==JSON.stringify(last.settings[key])
   if(moved('manual')) cityZoom(c.plan.pins[0])
-  else if(moved('fire')) cityZoom(r.settings.fire)
-  else if(!r.settings.manual && !r.settings.fire && (last.settings.manual || last.settings.fire)) nextTick(fitDistrict)
+  else if(moved('fire') || moved('bottleneck')) cityZoom(c.hazard)
+  else if(!r.settings.manual && !c.hazard && (last.settings.manual || last.settings.fire || last.settings.bottleneck)) nextTick(fitDistrict)
 })
 watch(()=>siting.value && !!p.layer,ready=>{if (ready && p.preview==null) nextTick(fitDistrict)})
 watch(()=>a.area,area=>{if(area && !city.value && !hourly.value && !siting.value && (thematic.value || building.value)) districts.load()})
@@ -500,7 +505,7 @@ onUnmounted(() => {
       </aside>
       <section class="geography" :class="{hybrid:hasGlobe, comparing:a.mode === 'split', simulating:playingView,
         'timed-plan':cityPlaying || comparingPlan && p.weighted && p.population?.timed}" aria-label="대피소 지도">
-        <AtlasMap ref="map" :fire="city ? c.result?.settings.fire : null" :placing="city && !!c.choosing" @place="cityLocation" :shelters="thematic ? d.sites : a.visible" :districts="thematic ? d.layer : null" :district-code="d.selected" @district="selectDistrict" :mode="a.mode" :selected-id="a.selectedId" :focus="a.focus"
+        <AtlasMap ref="map" :fire="city ? c.hazard : null" :placing="city && !!c.choosing" @place="cityLocation" :shelters="thematic ? d.sites : a.visible" :districts="thematic ? d.layer : null" :district-code="d.selected" @district="selectDistrict" :mode="a.mode" :selected-id="a.selectedId" :focus="a.focus"
           :user-location="a.location" :cells="hourly ? h.cells : a.cells" :closed-ids="city ? (c.result?.settings.closedId ? [c.result.settings.closedId] : []) : a.closed" :show-grid="hourly ? !!h.result : a.gridVisible"
           :show-network="network" @network-error="disableNetwork"
           :imagery="imagery" :globe-imagery="globeImagery" @imagery-error="fallbackMap"
@@ -513,7 +518,7 @@ onUnmounted(() => {
           @error="a.mode = '2d'; notify($event)"/>
         <div v-if="city && c.status==='loading'" class="floating city-place" role="status">경로와 입지를 계산하고 있습니다.</div>
         <button v-else-if="city && c.choosing" class="floating city-place" @click="c.choosing='';open=true">
-          지도에서 {{c.choosing==='fire'?'화재':'후보'}} 위치 선택 · 취소 <X :size="15"/>
+          지도에서 {{c.choosing==='fire'?hazardNames[c.placingKind]:'후보'}} 위치 선택 · 취소 <X :size="15"/>
         </button>
         <div class="map-top">
           <div class="mode-control floating">

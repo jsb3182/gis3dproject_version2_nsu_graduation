@@ -1,7 +1,10 @@
 <script setup>
 import {computed,reactive,ref,watch} from 'vue'
-import {ArrowLeft,ChevronDown,Flame,MapPinPlus,Play,RotateCcw,Settings2} from '@lucide/vue'
+import {ArrowLeft,ChevronDown,MapPinPlus,Play,RotateCcw,Settings2} from '@lucide/vue'
 import CityResults from './CityResults.vue'
+import CityEvidence from './CityEvidence.vue'
+import CityScenario from './CityScenario.vue'
+import {aiLabels} from './cityResearch.js'
 import {num} from './locations.js'
 
 const props=defineProps({c:{type:Object,required:true}})
@@ -9,7 +12,7 @@ const emit=defineEmits(['back','play','pick','zoom','choose'])
 const params=reactive({})
 const form=ref(null)
 const panel=ref(null)
-const radius=ref(200)
+const scenario=ref(null)
 const busy=computed(()=>props.c.status==='loading')
 const localArea=computed(()=>props.c.plan?.areas.find(row=>row.code===props.c.selected))
 const chosen=computed(()=>props.c.result?.sites.find(s=>s.id===params.closedId))
@@ -18,14 +21,14 @@ const zoomText=p=>p.lat.toFixed(4)+', '+p.lon.toFixed(4)
 watch(()=>props.c.result,r=>{
   if(!r) return
   Object.assign(params,{closedId:''},r.settings)
-  radius.value=params.fire?.radius||200
   if(form.value) form.value.open=false
   if(panel.value) panel.value.scrollTop=0
 },{immediate:true})
-function apply(){
-  props.c.run({...params,closed:chosen.value?.name||'',fire:params.fire?{...params.fire,radius:radius.value}:null})
+function apply(zone={}){
+  props.c.run({...params,closed:chosen.value?.name||'',...zone})
 }
-function choose(mode){
+function choose(mode,kind='fire'){
+  props.c.placingKind=kind
   props.c.choosing=mode
   props.c.stop()
   props.c.after=true
@@ -35,11 +38,12 @@ function locate(point) {
   const field=props.c.choosing
   if(!field) return
   props.c.choosing=''
-  params[field]=point
-  apply()
+  if(field==='fire') scenario.value.activate(point)
+  else apply({manual:point})
 }
 defineExpose({locate})
 function setPlan(id) {
+  if(aiLabels[props.c.metric]) props.c.metric='all'
   props.c.planId=id
   props.c.after=true
 }
@@ -55,9 +59,12 @@ function setPlan(id) {
     <div v-if="c.error" role="alert" class="city-error">{{c.error}}
       <button class="quiet" @click="c.load()">기존 조건으로 다시 시도</button>
     </div>
-    <div v-if="busy" role="status" class="city-working">보행 경로와 여섯 가지 배치안을 계산하고 있습니다.</div>
+    <div v-if="busy" role="status" class="city-working">보행 경로와 배치 대안을 계산하고 있습니다.</div>
     <template v-if="c.result">
       <p v-if="c.preview" class="route-note">재생 중 · 기존 경로는 청록색, 새 경로는 보라색입니다. 주황색 점은 65세 이상, 점선은 도로 연결 추정 구간입니다.</p>
+      <CityEvidence :c="c" @plan="setPlan" @pick="emit('pick',$event)"/>
+      <CityScenario ref="scenario" :c="c" :busy="busy" @apply="apply" @locate="choose('fire',$event)"
+        @zoom="emit('zoom',$event)" @play="emit('play',$event)"/>
       <details ref="form" class="parameters">
         <summary><Settings2 :size="17"/>분석 조건
           <span>{{c.result.settings.minutes}}분 · {{c.result.settings.count}}곳 · 각 {{num(c.result.settings.capacity)}}명</span>
@@ -88,29 +95,18 @@ function setPlan(id) {
             <option value="">폐쇄 없음</option>
             <option v-for="s in c.result.sites" :key="s.id" :value="s.id">{{s.name}}</option>
           </select></label>
-          <label>화재 차단 반경 {{radius}}m<input type="range" min="50" max="1000" step="50" v-model.number="radius"/></label>
-          <div class="settings-grid">
-            <button class="secondary" @click="choose('fire')"><Flame :size="15"/>화재 위치 지정</button>
-            <button class="secondary" @click="choose('manual')"><MapPinPlus :size="15"/>후보 직접 지정</button>
-          </div>
-          <p>지도에서 지점을 누르면 변경한 조건으로 다시 계산합니다. 직접 지정은 400m 이내 후보 한 곳을 별도 평가합니다.</p>
-          <button v-for="field in ['fire','manual'].filter(k=>params[k])" :key="field" class="quiet"
-            @click="params[field]=null">{{field==='fire'?'화재':'직접 후보'}} {{zoomText(params[field])}} 해제</button>
+          <button class="secondary manual" @click="choose('manual')"><MapPinPlus :size="15"/>후보 직접 지정</button>
+          <p>지도에서 선택한 위치의 400m 이내 후보 한 곳을 별도 평가합니다.</p>
+          <button v-if="params.manual" class="quiet" @click="params.manual=null">직접 후보 {{zoomText(params.manual)}} 해제</button>
           <div class="actions">
             <button class="secondary" aria-label="기본 조건 복원" @click="c.run()"><RotateCcw :size="16"/></button>
-            <button class="primary" @click="apply">이 조건으로 다시 계산</button>
+            <button class="primary" @click="apply()">이 조건으로 다시 계산</button>
           </div>
         </fieldset>
       </details>
-      <div v-if="c.result.settings.fire || c.result.settings.closed" class="incident">
-        <button v-if="c.result.settings.fire" class="quiet" @click="emit('zoom',c.result.settings.fire)">
-          화재 반경 {{c.result.settings.fire.radius}}m · 도로 {{num(c.result.blocked)}}구간 차단
-        </button>
-        <p v-if="c.result.settings.closed">폐쇄 가정 · {{c.result.settings.closed}}</p>
-      </div>
+      <div v-if="c.result.settings.closed" class="incident">폐쇄 가정 · {{c.result.settings.closed}}</div>
       <div class="actions">
-        <button class="primary" :disabled="busy" @click="emit('play')"><Play :size="16"/>설치 전후 경로 재생</button>
-        <button class="secondary" @click="choose('fire')" :disabled="busy"><Flame :size="16"/>화재 지정</button>
+        <button class="primary" :disabled="busy" @click="emit('play',false)"><Play :size="16"/>설치 전후 경로 재생</button>
       </div>
       <div v-if="c.current" class="local-summary">
         <b>{{c.current.name}} · 출발지 기준</b>
@@ -118,8 +114,11 @@ function setPlan(id) {
         <span v-else>인구 미집계</span>
       </div>
       <div class="city-views">
-        <label>지도 표시<select v-model="c.metric" @change="c.after=true">
+        <label>지도 표시<select v-model="c.metric" @change="c.after=true;c.stop()">
           <option v-for="(label,key) of metricNames" :value="key" :key="key">{{label}} 비율</option>
+          <optgroup v-if="c.result.ai" label="기본 10분 보행권">
+            <option v-for="(label,key) of aiLabels" :key="key" :value="key">{{label}}</option>
+          </optgroup>
         </select></label>
         <button class="quiet" @click="emit('pick','')">시 전체</button>
       </div>
@@ -143,7 +142,8 @@ function setPlan(id) {
 .local-summary{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;font-size:13px;color:#10458e;padding:10px;margin-top:10px;background:#edf4ff;border-radius:8px}
 .city-panel .route-note{margin-top:10px;color:#334a66}
 .city-note,.city-panel p,footer{font-size:12px;color:var(--muted);margin:4px 0 10px;overflow-wrap:anywhere}
-.parameters{border-block:1px solid var(--line);margin:14px 0}
+.parameters{border-block:1px solid var(--line);margin:0 0 14px;border-top:0}
+.manual{width:100%;display:flex;gap:5px;justify-content:center;align-items:center;min-height:44px;margin-top:10px}
 .parameters summary{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:14px;min-height:48px;font-weight:700}
 .parameters summary span{margin-left:auto;color:var(--muted);font-size:12px;font-weight:500}
 .parameters[open] summary svg:last-child{transform:rotate(180deg)}
