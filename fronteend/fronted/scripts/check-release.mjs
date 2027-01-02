@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {cityBase,decodeCity} from '../src/atlas/cityData.js'
 import {intersects} from '../src/atlas/cityRouter.js'
 import {computeCity} from '../src/atlas/cityEngine.js'
+import {activityBase,activityScenarios,validateActivity} from '../src/atlas/cityActivity.js'
 import {cityFrame,tripsFor} from '../src/atlas/cityPlayback.js'
 import {readFileSync} from 'node:fs'
 import {HOST, PROJECT} from '../src/atlas/endpoints.js'
@@ -176,6 +177,14 @@ assert.ok(worker,'천안시 보행망 워커 누락')
 await (await read(HOST+worker,/javascript/)).body.cancel()
 const city=await decodeCity(await data(cityBase+'city.json'))
 assert.ok(catalog.rows.every(r=>city.areas[r.code]?.name===r.name))
+const activity=validateActivity(city,await data(activityBase+'activity.json'))
+const scenarios=activityScenarios(city,activity)
+const {robust}=computeCity(city,{},null,scenarios)
+assert.equal(robust.rows.length,5)
+assert.equal(robust.rows.find(r=>r.id==='work').nsga.served,300034)
+assert.ok(robust.robust.maxWorstRate<robust.nsga.maxWorstRate)
+assert.equal(activity.forecast.series.length,4)
+console.log('관외 이동량 검증',activity.forecast.validation.weeks,'주 · 5개 수요 교차 확인',robust.robust.minServed,'명')
 const standard=computeCity(city)
 const incident=computeCity(city,{fire:{...standard.plans[0].pins[0],radius:250}})
 assert.ok(incident.blocked>0)

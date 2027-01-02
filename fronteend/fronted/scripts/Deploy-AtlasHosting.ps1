@@ -59,6 +59,17 @@ try {
     foreach ($hit in $hits) {
       if ($hit.RuleID -ceq 'generic-api-key') {
         if ($hit.Secret -ceq $public[0] -and $hit.Match -cmatch 'VITE_ATLAS_SUPABASE_PUBLISHABLE_KEY') { continue }
+        # OpenLayers TextBuilder.drawChars_가 메인 번들에도 들어간다. 캔버스 키 세 개와
+        # 다음 메서드 호출을 원본·압축본에서 모두 확인하고 해당 구문만 허용한다.
+        if ($hit.File -cmatch '(?:^|[\\/])assets[\\/]index-[a-zA-Z0-9_-]+\.js$' -and
+            $hit.Secret -cmatch '^[a-z]=this\.fillKey_$' -and
+            $hit.Match -ceq ('this.textKey_,' + $hit.Secret + ';')) {
+          $builder = Get-Content -Raw -LiteralPath 'node_modules/ol/render/canvas/TextBuilder.js'
+          $bundle = Get-Content -Raw -LiteralPath $hit.File
+          $syntax = 'this\.strokeKey_,[a-z]=' + [regex]::Escape($hit.Match) + 'this\.saveTextStates_\(\);'
+          if ($builder -cmatch 'const strokeKey = this\.strokeKey_;\s+const textKey = this\.textKey_;\s+const fillKey = this\.fillKey_;\s+this\.saveTextStates_\(\);' -and
+              $bundle -cmatch $syntax) { continue }
+        }
         # OpenLayers가 제공하는 작업자 코드의 캔버스 채우기 스타일 대입문만 원본과 대조한다.
         if ($hit.File -cmatch '(?:^|[\\/])assets[\\/]textOverlay-[a-zA-Z0-9_-]+\.js$' -and
             $hit.Secret -cmatch '^[a-z]=this\.fillKey_$' -and
