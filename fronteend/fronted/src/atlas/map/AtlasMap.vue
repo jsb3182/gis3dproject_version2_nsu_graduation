@@ -13,7 +13,6 @@ import { mapService } from './wms.js'
 import coverage from './network.json'
 import VectorSource from 'ol/source/Vector.js'
 import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js'
-import {circular} from 'ol/geom/Polygon.js'
 import { fromExtent } from 'ol/geom/Polygon.js'
 import MultiPolygon from 'ol/geom/MultiPolygon.js'
 import MultiLineString from 'ol/geom/MultiLineString.js'
@@ -26,6 +25,7 @@ import { HOME } from '../locations.js'
 import { buildingLoader, sameView } from './buildings.js'
 import { visibleHomes, homeFeatures } from './homeLayer.js'
 import { routeLines } from './routeLines.js'
+import { planarHazard } from './hazardLayer.js'
 import { VWorldBounds } from './basemap.js'
 
 const props = defineProps({
@@ -106,14 +106,9 @@ const pins = new VectorLayer({zIndex: 2, style: markerStyle})
 const selection = new VectorLayer({zIndex: 3, source: new VectorSource(), style: markerStyle})
 const locate = new VectorLayer({zIndex: 4, source: new VectorSource()})
 const grid = new VectorLayer({zIndex: 1, source: new VectorSource()})
-const fireZone=new VectorLayer({zIndex:1.7,source:new VectorSource(),style:new Style({
-  fill:new Fill({color:'#d638263d'}),stroke:new Stroke({color:'#bc2e1d',width:2.4,lineDash:[6,4]})
-})})
+const {layer:fireZone,update:drawHazard} = planarHazard()
 function updateFire() {
-  const source=fireZone.getSource()
-  source.clear()
-  const fire=props.fire
-  if(fire) source.addFeature(new Feature(circular([fire.lon,fire.lat],fire.radius,80).transform('EPSG:4326','EPSG:3857')))
+  if (props.mode !== '3d') drawHazard(props.fire)
   refresh3D()
 }
 const housing = new VectorLayer({zIndex:1.15,source:new VectorSource({wrapX:false})})
@@ -340,6 +335,7 @@ async function switchMode() {
   updateHomes()
   if (props.mode !== '3d') {
     movePlanar(last)
+    drawHazard(props.fire)
     updatePins()
     updateGrid()
     updatePaths()
@@ -394,8 +390,9 @@ onMounted(() => {
     report(pos)
     if (props.mode === 'split') scene?.go(pos)
   })
+  const layerFilter = layer => layer !== fireZone && layer !== traffic && layer !== paths && (!districtMap || districtMap.canPick(layer))
   map.on('pointermove', e => {
-    if (!e.dragging) planar.value.style.cursor = map.hasFeatureAtPixel(e.pixel, {hitTolerance: 3}) ? 'pointer' : 'grab'
+    if (!e.dragging) planar.value.style.cursor = map.hasFeatureAtPixel(e.pixel, {hitTolerance: 3,layerFilter}) ? 'pointer' : 'grab'
   })
   updateFire()
   map.on('singleclick', e => {
@@ -404,7 +401,7 @@ onMounted(() => {
       emit('place',{lon,lat})
       return
     }
-    const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter:layer => layer !== fireZone && layer !== traffic && layer !== paths && (!districtMap || districtMap.canPick(layer))})
+    const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter})
     if (f?.get('points')) choose(f.get('points'))
     else if (f?.get('home')) pickHome(f.get('home'))
     else if (f?.get('area')) emit('district',f.get('area').code)
@@ -445,7 +442,7 @@ watch([() => props.imagery,() => props.mode !== '3d'], updateImagery)
 watch(() => [props.shelters, props.selectedId, props.closedIds], updatePins)
 watch(() => [props.showGrid, props.cells], updateGrid)
 watch(() => props.tracks, updatePaths)
-watch(()=>props.fire,updateFire)
+watch(()=>props.fire,updateFire,{deep:true})
 watch(() => props.movements, updateMovements)
 watch(() => props.userLocation, updateUser)
 watch(() => [props.showNetwork, props.mode], ([visible, mode]) => {

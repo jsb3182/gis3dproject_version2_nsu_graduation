@@ -5,6 +5,7 @@ import { nativeLayers } from './vworld3d.js'
 import { buildingLayer } from './globeBuildings.js'
 import { drawRoofPoints, homeAt, roofProbe, visibleHomes } from './homeLayer.js'
 import { routeLines } from './routeLines.js'
+import { globeHazard } from './hazardLayer.js'
 import coverage from './network.json'
 import { VWorldBounds } from './basemap.js'
 
@@ -182,7 +183,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     if (tilt) pitch = -C.Math.toRadians(tilt)
     go(lastView)
   }
-  let hazard, lastFire
+  const hazard = globeHazard(C,scene)
   function render() {
     pending = null
     if (!lastView || !input) return
@@ -196,15 +197,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
       grid.update(frame)
       previousGrid = frame
     }
-    if(lastFire!==input.fire) {
-      lastFire=input.fire
-      if(hazard) entities.remove(hazard)
-      hazard=lastFire ? entities.add({
-        position:position(lastFire.lon,lastFire.lat),
-        ellipse:{semiMajorAxis:lastFire.radius,semiMinorAxis:lastFire.radius,
-          material:color('#cf351e').withAlpha(.42),classificationType:C.ClassificationType.BOTH}
-      }) : null
-    }
+    hazard.update(input.fire)
     updateTracks(input.tracks)
     updateMovements(input.movements)
     scene.requestRender()
@@ -312,7 +305,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
       }
       return
     }
-    const picked = scene.pick(e.position)
+    const picked = hazard.pickThrough(e.position)
     const target = picked?.id
     if (target?.group) return onSelect(target.group)
     if (target?.home) return onHome(target.home)
