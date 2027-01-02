@@ -1,6 +1,7 @@
 import { dataRoot } from '../endpoints.js'
 import { TILE_URL, WORLD_RESOLUTION, clampZoom, splitPins, wheelStep, zoomAround } from './atlasData.js'
 import { terrainGrid } from './terrainGrid.js'
+import { globeActivity } from './activityHeat.js'
 import { nativeLayers } from './vworld3d.js'
 import { buildingLayer } from './globeBuildings.js'
 import { drawRoofPoints, homeAt, roofProbe, visibleHomes } from './homeLayer.js'
@@ -9,7 +10,7 @@ import { globeHazard } from './hazardLayer.js'
 import coverage from './network.json'
 import { VWorldBounds } from './basemap.js'
 
-export async function createGlobe(element, onView, onSelect, onCell, onBuilding, onNetworkError, onImageryError, wms, endpoint, onState, onFootprint, onHome, onRoof, onPlace) {
+export async function createGlobe(element, onView, onSelect, onCell, onBuilding, onNetworkError, onImageryError, wms, endpoint, onState, onFootprint, onHome, onRoof, onPlace, onDistrict) {
   const base = import.meta.env.BASE_URL + 'cesium/'
   window.CESIUM_BASE_URL = base
   if (!document.querySelector('[data-atlas-cesium]')) {
@@ -154,6 +155,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     }
   }
   const grid = terrainGrid(C,viewer.imageryLayers)
+  const drawActivity = globeActivity(C,viewer.imageryLayers)
   let previousGrid, previousPins = [], pending
   function draw(props, useServer = live) {
     live = useServer
@@ -192,11 +194,12 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     network.show = input.showNetwork && !live
     if (remote) remote.show = input.showNetwork && live
     native.update(!!endpoint && input.useNative,input.showBuildings && lastView.zoom >= 14)
-    const frame = showGrid ? cells : null
+    const frame = showGrid && !input.districts?.activity ? cells : null
     if (frame !== previousGrid) {
       grid.update(frame)
       previousGrid = frame
     }
+    drawActivity(input.districts)
     hazard.update(input.fire)
     updateTracks(input.tracks)
     updateMovements(input.movements)
@@ -337,6 +340,9 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
       const ray = camera.getPickRay(e.position)
       const surface = ray && scene.globe.pick(ray,scene)
       const p = surface && C.Cartographic.fromCartesian(surface)
+      if (p && input?.districts?.activity) {
+        return onDistrict(C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude))
+      }
       const cell = p && grid.pick(C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude))
       if (cell) onCell(cell)
       else onSelect([])

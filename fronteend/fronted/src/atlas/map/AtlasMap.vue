@@ -44,12 +44,17 @@ const outside = ref(false)
 let districtMap
 async function showDistricts() {
   if(!map || disposed) return
+  refresh3D()
   if(!districtMap && props.districts) {
     const {districtLayer} = await import('./districtLayer.js')
     if(disposed) return
     districtMap ??= districtLayer(map)
   }
   districtMap?.draw(props.mode==='3d' ? null : props.districts,props.districtCode)
+}
+function pickDistrict(lon,lat) {
+  const district=props.districts?.areas.find(area=>new MultiPolygon(area.polygons).intersectsCoordinate([lon,lat]))
+  if(district) emit('district',district.code)
 }
 watch([()=>props.districts,()=>props.districtCode,()=>props.mode],showDistricts)
 function updateBackground() {
@@ -358,7 +363,7 @@ async function switchMode() {
     if (disposed || attempt !== revision) return
     const next = await createGlobe(globe.value, fromGlobe, choose, cell => emit('cell', cell),
       building => emit('building',building), networkFailure, () => emit('imageryError','3d'), wms,
-      props.nativeUrl, state => emit('nativeState',state), pickFootprint, pickHome, reportRoof, point=>emit('place',point))
+      props.nativeUrl, state => emit('nativeState',state), pickFootprint, pickHome, reportRoof, point=>emit('place',point),pickDistrict)
     if (disposed || attempt !== revision) { next.destroy(); return }
     scene = next
     scene.go(last)
