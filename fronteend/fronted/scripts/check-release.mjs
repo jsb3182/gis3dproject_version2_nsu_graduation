@@ -19,6 +19,7 @@ import {HOURLY_API} from '../src/atlas/useHourly.js'
 import {releaseUrl} from './map-storage.mjs'
 import {probe} from './probe.mjs'
 import {checkMap} from './probe-map.mjs'
+import {checkHostingIP} from './check-hosting-ip.mjs'
 
 const url = releaseUrl(JSON.parse(readFileSync(new URL('../firebase.json',import.meta.url))).hosting)
 async function read(address, format) {
@@ -33,6 +34,7 @@ async function read(address, format) {
 const html = await (await read(HOST+'/',/text\/html/)).text()
 const script = html.match(/<script[^>]+src="(\/assets\/index-[\w-]+\.js)"/)?.[1]
 assert.ok(script,'지도 번들을 찾지 못했습니다.')
+await checkHostingIP({indexPath:script,dist:process.argv.includes('--dist')})
 const js = await (await read(HOST+script,/javascript/)).text()
 assert.ok(js.includes(url),'지도 번들의 공간 자료 버전 불일치')
 await (await read(HOST+'/cesium/index.js',/javascript/)).body.cancel()
@@ -185,9 +187,12 @@ for(const {coords,times} of incident.tracks) {
   }
 }
 assert.deepEqual([standard.before.served,standard.plans[0].served],[297414,309075])
+assert.ok(standard.alternatives.length>0)
 for(const model of [standard,incident]) {
   assert.equal(model.plans.length,6)
-  for(const plan of model.plans) {
+  const options=model.plans[0].frontier.options
+  assert.deepEqual(options.map(o=>o.ids),[model.plans[0],...model.alternatives].map(p=>p.ids))
+  for(const plan of [...model.plans,...model.alternatives]) {
     for(const row of plan.areas) {
       const unassigned=Object.values(row.reasons).reduce((a,b)=>a+b,0)
       assert.equal(row.served+unassigned,row.people??0)
@@ -198,5 +203,5 @@ for(const model of [standard,incident]) {
       assert.deepEqual([frame.before,frame.total],seniors ? [model.before.older,plan.older] : [model.before.served,plan.served])
     }
   }
-  console.log('시 전체 179구역 · 6개 기법 검증',model.before.served,'→',model.plans[0].served,'명 · 차단 구간',model.blocked)
+  console.log('시 전체 179구역 · 6개 기법과 대표안',options.length,'개 검증',model.before.served,'→',model.plans[0].served,'명 · 차단 구간',model.blocked)
 }

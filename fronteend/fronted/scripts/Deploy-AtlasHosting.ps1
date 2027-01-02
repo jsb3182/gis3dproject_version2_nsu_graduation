@@ -1,7 +1,7 @@
 #requires -Version 7.0
 # 새 PowerShell 프로세스에서 실행한다. -Publish 없이 실행하면 원격 변경 없이 사전 검사와 빌드만 한다.
 [CmdletBinding()]
-param([switch]$Publish, [string]$SupabaseCli, [string]$Gitleaks)
+param([switch]$Publish, [switch]$HostingOnly, [string]$SupabaseCli, [string]$Gitleaks)
 
 $ErrorActionPreference = 'Stop'
 $project = 'shelter-atlas-jsb3182'
@@ -70,7 +70,10 @@ try {
     Write-Output '배포본 비밀값 검사 완료'
   }
 
-  if ($Publish) {
+  if ($Publish -and $HostingOnly) {
+    node scripts/map-storage.mjs verify
+    if ($LASTEXITCODE) { throw 'Supabase 공개 지도 자료 대조 실패' }
+  } elseif ($Publish) {
     # 서버 키는 검증된 자료만 올리는 별도 프로세스의 표준 입력으로 전달한다.
     # Vite 환경 변수, 로그, 명령행 인자 및 로컬 설정 파일에는 기록하지 않는다.
     try {
@@ -86,10 +89,12 @@ try {
     } finally {
       $keys = $secret = $null
     }
+  }
+  if ($Publish) {
     Invoke-AtlasFirebase deploy --config firebase.json --project $project --only hosting --non-interactive
     if ($LASTEXITCODE) { throw 'Firebase Hosting 배포 실패' }
     Write-Output $env:ATLAS_HOSTING_ORIGIN
-    node scripts/check-release.mjs
+    node scripts/check-release.mjs --dist
     if ($LASTEXITCODE) { throw '호스팅 게시 완료 후 공개 검증 실패. scripts/check-release.mjs로 다시 확인하세요.' }
   }
 } finally {

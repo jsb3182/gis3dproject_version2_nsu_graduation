@@ -30,6 +30,20 @@ pwsh -NoProfile -File ./fronteend/fronted/scripts/Deploy-AtlasHosting.ps1 -Publi
 - 함수 설정 `ATLAS_HOSTING_ORIGIN`은 `https://shelter-atlas-jsb3182.web.app`이다. 끝에 슬래시를 붙이지 않는다. `ATLAS_SITE_ORIGIN`은 기존 주소이자 브이월드 건물 데이터 API 인증키 발급 시 등록한 도메인이다. 건물 조회는 [브이월드의 서버 호출 규격](https://www.vworld.kr/dev/v4dv_2ddataguide2_s002.do?svcId=spbd&apiVer=2)에 따라 등록 도메인을 전달한다. 브라우저의 실제 출처는 별도로 검증한다.
 - [배포 이력](https://console.firebase.google.com/project/shelter-atlas-jsb3182/hosting)에서 이전 정상 버전을 선택해 웹 파일만 복구할 수 있다. Supabase의 함수·DB에는 영향을 주지 않는다.
 
+### 공유 IPv4와 HTTPS 검증
+
+[Firebase Hosting](https://firebase.google.com/docs/hosting)은 도메인 인증서와 CDN으로 웹 화면을 제공한다. 접속과 API 출처 등록에는 항상 [통합 지도 HTTPS 주소](https://shelter-atlas-jsb3182.web.app/#city)를 사용한다. 이번 배포에서 확인한 IPv4는 `199.36.158.100`이다. [Firebase의 DNS 설정 안내](https://firebase.google.com/docs/hosting/custom-domain)에도 나오는 공유 주소로, 프로젝트 전용 예약 주소 또는 영구 불변 주소로 간주하지 않는다. 숫자 주소로 직접 열면 프로젝트 도메인의 인증서와 일치하지 않는다.
+
+Supabase 자료를 그대로 두고 화면만 배포할 때는 저장소 루트에서 다음 명령을 사용한다. 첫 단계는 통합 자료의 버전과 바이트를 비교한다. 둘째 단계는 기본 지도 자료를 공개 주소로 검증하고 Hosting만 갱신한다.
+
+```powershell
+node fronteend/fronted/scripts/publish-city.mjs verify
+pwsh -NoProfile -File ./fronteend/fronted/scripts/Deploy-AtlasHosting.ps1 -Publish -HostingOnly
+node fronteend/fronted/scripts/check-hosting-ip.mjs 199.36.158.100 --dist
+```
+
+마지막 명령은 DNS에 있는 IP에만 연결하고, 프로젝트 도메인의 TLS 인증서와 실제 수신 주소를 확인한다. HTML, 지도 자바스크립트, 분석 워커의 HTTP 200 응답과 로컬 빌드 파일을 바이트 단위로 비교한다. 주소가 바뀌면 이전 IP를 강제하지 말고 IP 인자 없이 실행해 현재 주소를 확인한다. 공개 사이트만 점검할 때는 `--dist`도 생략한다. GitHub의 외부 접속 검증은 매번 DNS로 주소를 찾고 일반 HTTPS 요청과 같은 번들이 제공되는지 확인한다.
+
 ## 공개 자료와 웹 화면의 버전 관리
 
 - [호스팅 설정](../fronteend/fronted/firebase.json)의 /data/ 리디렉션 대상이 공개 자료의 버전을 결정한다. 현재 공개 경로는 Supabase Storage의 atlas-map/v1/이다. Firebase 배포에서는 dist/data 전체를 제외한다. 기존 자료 링크는 HTTP 302로 새 주소에 연결한다.

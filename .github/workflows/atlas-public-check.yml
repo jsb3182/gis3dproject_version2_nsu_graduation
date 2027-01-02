@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/atlas-public-check.yml'
       - 'fronteend/fronted/scripts/check-release.mjs'
+      - 'fronteend/fronted/scripts/check-hosting-ip.mjs'
       - 'fronteend/fronted/scripts/probe-map.mjs'
   workflow_dispatch:
 
