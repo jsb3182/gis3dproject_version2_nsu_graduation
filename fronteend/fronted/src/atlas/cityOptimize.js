@@ -193,6 +193,41 @@ function genetic({pool,count,score,cache,repair,draw,witness},multi) {
   return [...cache.values()].filter(r=>r.ids.length===count).sort(preferred)[0].ids
 }
 
+// 방문한 완전한 조합만 비교한다. 선호 순서에서 지배하는 해는 항상 먼저 오며
+// 네 목표가 모두 같으면 기존 선택과 동일하게 조합 키가 앞선 하나만 남긴다.
+function frontier(cache,count) {
+  const rows=[...cache.values()].filter(r=>r.ids.length===count).sort(preferred)
+  const front=[]
+  for(const row of rows) {
+    if(!front.some(x=>AXES.every(k=>x[k]>=row[k]))) front.push(row)
+  }
+  if(!front.length) return {total:0,options:[]}
+
+  // 기본안과 각 목표 최댓값을 보존한다. 동점과 남은 자리는 정규화한 목표 공간에서
+  // 이미 선택한 안과의 최소 거리가 가장 큰 조합으로 채운다.
+  const axes=AXES.map(key=>{
+    const values=front.map(r=>r[key]), max=Math.max(...values)
+    return {key,max,width:max-Math.min(...values)}
+  }).filter(axis=>axis.width>0)
+  const chosen=[front[0]]
+  function addFarthest(candidates) {
+    let best, gap=-1
+    for(const row of candidates) {
+      if(chosen.includes(row)) continue
+      const d=Math.min(...chosen.map(other=>axes.reduce((s,{key,width})=>
+        s+((row[key]-other[key])/width)**2,0)))
+      if(d>gap) { gap=d; best=row }
+    }
+    chosen.push(best)
+  }
+  for(const {key,max} of axes) {
+    if(!chosen.some(r=>r[key]===max)) addFarthest(front.filter(r=>r[key]===max))
+  }
+  while(chosen.length<Math.min(6,front.length)) addFarthest(front)
+  const options=chosen.map(({key,ids,gain,older,equity,saved})=>({key,ids:ids.slice(),gain,older,equity,saved}))
+  return {total:front.length,options}
+}
+
 /** 점 좌표는 WGS84. 평가 함수는 정렬한 후보 ID 목록을 받고 여섯 지표를 반환한다. */
 export function optimizeCity({candidates,count,evaluate,seed=42,priority=0}) {
   const start=performance.now()
@@ -223,7 +258,9 @@ export function optimizeCity({candidates,count,evaluate,seed=42,priority=0}) {
       if(ids.length!==witness.length) ids=witness
       ids=context.score(ids).ids
     }
-    return {id,ids,ms:performance.now()-begin,tests:context.cache.size,pool:pool.length,
+    const plan={id,ids,ms:performance.now()-begin,tests:context.cache.size,pool:pool.length,
       prepMs,prepTests:prep.cache.size}
+    if(id==='nsga') plan.frontier=frontier(context.cache,ids.length)
+    return plan
   })
 }
