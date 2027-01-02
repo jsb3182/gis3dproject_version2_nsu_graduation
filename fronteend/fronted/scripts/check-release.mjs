@@ -190,16 +190,16 @@ assert.equal(robust.rows.find(r=>r.id==='work').nsga.served,300034)
 assert.ok(robust.robust.maxWorstRate<robust.nsga.maxWorstRate)
 assert.equal(activity.forecast.series.length,4)
 console.log('관외 이동량 검증',activity.forecast.validation.weeks,'주 · 5개 수요 교차 확인',robust.robust.minServed,'명')
-const terrain=decodeDisaster(await data(disasterBase+'terrain.json'))
-assert.equal(terrain.buildings.reduce((a,n)=>a+n,0),146278)
+const disasterGrid=decodeDisaster(await data(disasterBase+'terrain.json'))
+assert.equal(disasterGrid.buildings.reduce((a,n)=>a+n,0),146278)
 for(const kind of Object.keys(risks)) {
   const event={...exampleEvent,kind,secondary:'',compare:false}
-  const {events,overlay}=makeDisasters(terrain,city,event,600)
+  const {events,overlay}=makeDisasters(disasterGrid,city,event,600)
   assert.equal(overlay.layers[0].kind,kind)
   assert.ok(events[0].field.exposed(event,0))
 }
 for(const event of [exampleEvent,{...exampleEvent,secondary:'',outdoor:true}]) {
-  const run=studyDisaster(terrain,city,{...presets,event})
+  const run=studyDisaster(disasterGrid,city,{...presets,event})
   const [before,total,linked]=event.outdoor?[241005,252666,68]:[269145,280806,128]
   assert.deepEqual([run.before.served,run.disaster.linked,run.robust.rows.length],[before,linked,4])
   const plan=run.plans.find(p=>p.id==='robust')

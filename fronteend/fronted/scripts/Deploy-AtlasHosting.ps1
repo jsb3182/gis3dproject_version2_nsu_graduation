@@ -41,6 +41,8 @@ try {
     if ($LASTEXITCODE) { throw '천안시 법정구역 자료 생성 실패' }
   }
   $env:ATLAS_REQUIRE_BOUNDARIES = '1'
+  node --check scripts/check-release.mjs
+  if ($LASTEXITCODE) { throw '공개 검증 스크립트 구문 확인 실패' }
   npm.cmd test | Select-Object -Last 10
   if ($LASTEXITCODE) { throw '프론트엔드 검사 실패' }
   node scripts/check-community.mjs

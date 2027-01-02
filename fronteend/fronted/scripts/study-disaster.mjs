@@ -28,4 +28,15 @@ for(const event of [...single,exampleEvent,{...exampleEvent,secondary:'',outdoor
   rows.push(row)
   console.log(impact.id,impact.linked,row.before,row.nsga.served,row.robust.served,impact.isolated)
 }
-writeFileSync(root+'disaster-summary.json',JSON.stringify({settings:presets,people:667381,older:107663,rows},null,2)+'\n')
+const sensitivity=[]
+if(process.argv.includes('--sensitivity')) {
+  for(const priority of [0,10,20,30,50,70,100]) {
+    const run=studyDisaster(data,graph,{...presets,priority,event:exampleEvent})
+    const {robust,nsga}=run.robust
+    const sites=run.plans.find(p=>p.id==='robust').pins.map(p=>[p.id,p.name])
+    sensitivity.push({priority,nsga,robust,sites})
+    console.log(priority+'%',robust.minServed,robust.minOlderGain,robust.maxWorstRate.toFixed(6))
+  }
+}
+const report={settings:presets,people:667381,older:107663,rows,sensitivity}
+writeFileSync(root+'disaster-summary.json',JSON.stringify(report,null,2)+'\n')
