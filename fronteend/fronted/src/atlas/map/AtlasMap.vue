@@ -13,6 +13,7 @@ import { mapService } from './wms.js'
 import coverage from './network.json'
 import VectorSource from 'ol/source/Vector.js'
 import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js'
+import {circular} from 'ol/geom/Polygon.js'
 import { fromExtent } from 'ol/geom/Polygon.js'
 import MultiPolygon from 'ol/geom/MultiPolygon.js'
 import MultiLineString from 'ol/geom/MultiLineString.js'
@@ -28,12 +29,12 @@ import { routeLines } from './routeLines.js'
 import { VWorldBounds } from './basemap.js'
 
 const props = defineProps({
-  shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, globeImagery:Array, movements:Array, tracks:Array,
+  fire:Object,placing:Boolean,shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, globeImagery:Array, movements:Array, tracks:Array,
   districts:Object,districtCode:String, homes:Array, activeHomeId:[String,Number],
   nativeUrl:String, useNative:Boolean, buildingUrl: String, showBuildings: Boolean, activeBuilding: Object,
   userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean, showNetwork: Boolean
 })
-const emit = defineEmits(['district','select', 'view', 'error', 'stack', 'cell', 'home', 'roof', 'building', 'buildingState', 'nativeState', 'networkError', 'imageryError'])
+const emit = defineEmits(['place','district','select', 'view', 'error', 'stack', 'cell', 'home', 'roof', 'building', 'buildingState', 'nativeState', 'networkError', 'imageryError'])
 const planar = ref(null), globe = ref(null), busy = ref(false), tileError = ref(false)
 const base = new OSM({crossOrigin: 'anonymous', maxZoom: 19})
 const background = new TileLayer({source:base, className:'base-tiles'})
@@ -105,6 +106,16 @@ const pins = new VectorLayer({zIndex: 2, style: markerStyle})
 const selection = new VectorLayer({zIndex: 3, source: new VectorSource(), style: markerStyle})
 const locate = new VectorLayer({zIndex: 4, source: new VectorSource()})
 const grid = new VectorLayer({zIndex: 1, source: new VectorSource()})
+const fireZone=new VectorLayer({zIndex:1.7,source:new VectorSource(),style:new Style({
+  fill:new Fill({color:'#d638263d'}),stroke:new Stroke({color:'#bc2e1d',width:2.4,lineDash:[6,4]})
+})})
+function updateFire() {
+  const source=fireZone.getSource()
+  source.clear()
+  const fire=props.fire
+  if(fire) source.addFeature(new Feature(circular([fire.lon,fire.lat],fire.radius,80).transform('EPSG:4326','EPSG:3857')))
+  refresh3D()
+}
 const housing = new VectorLayer({zIndex:1.15,source:new VectorSource({wrapX:false})})
 const paths = new VectorLayer({zIndex:1.3,source:new VectorSource()})
 const traffic = new VectorLayer({zIndex:1.5,source:new VectorSource()})
@@ -351,7 +362,7 @@ async function switchMode() {
     if (disposed || attempt !== revision) return
     const next = await createGlobe(globe.value, fromGlobe, choose, cell => emit('cell', cell),
       building => emit('building',building), networkFailure, () => emit('imageryError','3d'), wms,
-      props.nativeUrl, state => emit('nativeState',state), pickFootprint, pickHome, reportRoof)
+      props.nativeUrl, state => emit('nativeState',state), pickFootprint, pickHome, reportRoof, point=>emit('place',point))
     if (disposed || attempt !== revision) { next.destroy(); return }
     scene = next
     scene.go(last)
@@ -370,7 +381,7 @@ onMounted(() => {
   // 모드 버튼이나 옆 패널에 초점이 있어도 지도 위의 첫 휠과 드래그를 받는다.
   map = new OlMap({target: planar.value, controls: [], view,
     interactions:defaultInteractions({onFocusOnly:false}),
-    layers: [background, ...imageryLayers, network, grid, housing, paths, traffic, pins, selection, locate]})
+    layers: [background, ...imageryLayers, network, grid, housing, paths, traffic, fireZone, pins, selection, locate]})
   showDistricts()
   map.on('change:size', updateBackground)
   map.on('change:size', updateHomes)
@@ -386,8 +397,14 @@ onMounted(() => {
   map.on('pointermove', e => {
     if (!e.dragging) planar.value.style.cursor = map.hasFeatureAtPixel(e.pixel, {hitTolerance: 3}) ? 'pointer' : 'grab'
   })
+  updateFire()
   map.on('singleclick', e => {
-    const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter:layer => layer !== traffic && layer !== paths && (!districtMap || districtMap.canPick(layer))})
+    if(props.placing) {
+      const [lon,lat]=toLonLat(e.coordinate)
+      emit('place',{lon,lat})
+      return
+    }
+    const f = map.forEachFeatureAtPixel(e.pixel, feature => feature, {hitTolerance: 5,layerFilter:layer => layer !== fireZone && layer !== traffic && layer !== paths && (!districtMap || districtMap.canPick(layer))})
     if (f?.get('points')) choose(f.get('points'))
     else if (f?.get('home')) pickHome(f.get('home'))
     else if (f?.get('area')) emit('district',f.get('area').code)
@@ -428,6 +445,7 @@ watch([() => props.imagery,() => props.mode !== '3d'], updateImagery)
 watch(() => [props.shelters, props.selectedId, props.closedIds], updatePins)
 watch(() => [props.showGrid, props.cells], updateGrid)
 watch(() => props.tracks, updatePaths)
+watch(()=>props.fire,updateFire)
 watch(() => props.movements, updateMovements)
 watch(() => props.userLocation, updateUser)
 watch(() => [props.showNetwork, props.mode], ([visible, mode]) => {

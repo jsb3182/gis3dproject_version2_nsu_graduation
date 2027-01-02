@@ -7,7 +7,7 @@ import { km, num } from './locations.js'
 import { hourlySummary } from './hourly.js'
 
 const props=defineProps({h:{type:Object,required:true}})
-const emit=defineEmits(['pick','fit','preview','simulate','info','siting'])
+const emit=defineEmits(['pick','fit','preview','simulate','info','siting','city'])
 const atlas=useAtlas()
 const cfg=atlas.config
 const top=computed(()=>Math.max(1,...props.h.series.map(s=>s.total ?? 0)))
@@ -59,7 +59,8 @@ function save(csv,filename) {
     </div>
     <p v-else-if="h.status!=='ready'" class="hint" role="status">천안시 격자와 도로를 불러오는 중입니다.</p>
     <template v-else>
-      <button class="to-plan" @click="emit('siting')"><MapPinPlus :size="18"/>상주인구 기반 대피소 추가 입지<ChevronRight :size="16"/></button>
+      <button class="to-plan" @click="emit('city')"><MapPinPlus :size="18"/>천안시 전체 · 동적 대피 분석<ChevronRight :size="16"/></button>
+      <button class="to-plan" @click="emit('siting')"><MapPinPlus :size="18"/>법정리 건물별 대피소 추가 입지<ChevronRight :size="16"/></button>
       <label class="select-field large">
         <select aria-label="천안시 구 선택" v-model="h.gu">
           <option value="">천안시 전체</option>

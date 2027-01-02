@@ -18,10 +18,10 @@ const clock=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0
     </button>
     <div class="progress-box">
       <div>
-        <b>{{p.buildingId || (p.focus ? '후보 '+p.focus.letter : '전체')}} · {{clock(p.seconds)}}</b>
+        <b>{{p.buildingId || (p.focus ? '후보 '+p.focus.letter : p.end && p.current ? p.current.name : '전체')}} · {{clock(p.seconds)}}</b>
         <span aria-live="off">{{p.seniorsOnly?'65세 이상':p.weighted?'예상 도착':'도착'}} {{num(p.playback.previous)}} → <strong>{{num(p.playback.current)}}</strong>{{p.weighted?'명':'개'}}</span>
       </div>
-      <input v-model.number="p.seconds" type="range" min="0" max="600" step="5" @input="p.running=false" aria-label="설치 전후 경과 초">
+      <input v-model.number="p.seconds" type="range" min="0" :max="p.end || 600" :step="p.end ? 1 : 5" @input="p.running=false" aria-label="설치 전후 경과 초">
     </div>
     <div class="switches" role="group" aria-label="같은 시점 비교">
       <button :aria-pressed="!p.after" @click="p.after=false">설치 전</button>

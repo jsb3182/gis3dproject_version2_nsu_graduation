@@ -8,7 +8,7 @@ import { routeLines } from './routeLines.js'
 import coverage from './network.json'
 import { VWorldBounds } from './basemap.js'
 
-export async function createGlobe(element, onView, onSelect, onCell, onBuilding, onNetworkError, onImageryError, wms, endpoint, onState, onFootprint, onHome, onRoof) {
+export async function createGlobe(element, onView, onSelect, onCell, onBuilding, onNetworkError, onImageryError, wms, endpoint, onState, onFootprint, onHome, onRoof, onPlace) {
   const base = import.meta.env.BASE_URL + 'cesium/'
   window.CESIUM_BASE_URL = base
   if (!document.querySelector('[data-atlas-cesium]')) {
@@ -182,6 +182,7 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     if (tilt) pitch = -C.Math.toRadians(tilt)
     go(lastView)
   }
+  let hazard, lastFire
   function render() {
     pending = null
     if (!lastView || !input) return
@@ -194,6 +195,15 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     if (frame !== previousGrid) {
       grid.update(frame)
       previousGrid = frame
+    }
+    if(lastFire!==input.fire) {
+      lastFire=input.fire
+      if(hazard) entities.remove(hazard)
+      hazard=lastFire ? entities.add({
+        position:position(lastFire.lon,lastFire.lat),
+        ellipse:{semiMajorAxis:lastFire.radius,semiMinorAxis:lastFire.radius,
+          material:color('#cf351e').withAlpha(.42),classificationType:C.ClassificationType.BOTH}
+      }) : null
     }
     updateTracks(input.tracks)
     updateMovements(input.movements)
@@ -293,6 +303,15 @@ export async function createGlobe(element, onView, onSelect, onCell, onBuilding,
     if (start>0 && end>0) changeZoom(Math.log2(end/start))
   },events.PINCH_MOVE)
   viewer.screenSpaceEventHandler.setInputAction(e => {
+    if(input?.placing) {
+      const ray=camera.getPickRay(e.position)
+      const sample=ray && scene.globe.pick(ray,scene)
+      if(sample) {
+        const loc=C.Cartographic.fromCartesian(sample)
+        onPlace({lon:C.Math.toDegrees(loc.longitude),lat:C.Math.toDegrees(loc.latitude)})
+      }
+      return
+    }
     const picked = scene.pick(e.position)
     const target = picked?.id
     if (target?.group) return onSelect(target.group)

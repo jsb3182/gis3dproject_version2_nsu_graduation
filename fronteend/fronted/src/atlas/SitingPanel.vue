@@ -7,7 +7,7 @@ import ResidentStudy from './ResidentStudy.vue'
 import { residentsCsv } from './residents.js'
 
 const props=defineProps({p:{type:Object,required:true}})
-const emit=defineEmits(['back','mode','preview','fit','example'])
+const emit=defineEmits(['back','mode','preview','fit','example','city'])
 const model=computed(()=>props.p.study?.model)
 const results=computed(()=>props.p.result)
 const scores=computed(()=>props.p.mode==='spread' ? model.value.spreadScores : model.value.scores)
@@ -39,6 +39,7 @@ function exportCsv() {
       <h1>대피소 추가 입지</h1>
       <button class="quiet" @click="emit('back')"><ArrowLeft :size="14"/>접근성 지도</button>
     </div>
+    <button class="secondary" style="width:100%;margin-bottom:12px" @click="emit('city')">천안시 전체 · 동적 대피 분석 <ChevronRight :size="16"/></button>
     <div class="basis" role="group" aria-label="입지 비교 기준">
       <button :aria-pressed="p.weighted" @click="!p.weighted && emit('mode','people')">상주인구 · 보행망</button>
       <button :aria-pressed="!p.weighted" @click="p.weighted && emit('mode','selected')">기존 격자 기준</button>

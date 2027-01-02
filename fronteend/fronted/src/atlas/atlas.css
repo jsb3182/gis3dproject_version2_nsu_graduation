@@ -78,6 +78,9 @@ main{display:flex;height:calc(100% - var(--header));position:relative}
 .geography,.map-pane{background:#e2eaf1;overflow:hidden}
 .geography{position:relative;flex:1;isolation:isolate;container:map-area / inline-size;--clock-size:64px}
 .geography.timed-plan{--clock-size:102px}
+.city-place{position:absolute;z-index:4;bottom:84px;left:50%;transform:translateX(-50%);padding:12px 14px;white-space:nowrap;color:#95370c;font-size:13px;font-weight:700}
+.geography:has(.city-place) .map-badges,.geography:has(.city-place) .legend{display:none}
+.geography:has(.city-place) canvas{cursor:crosshair}
 .map-pane{position:absolute;inset:0;cursor:grab}
 .planar-pane.divided{right:50%}
 .globe-pane.divided{left:50%;border-left:3px solid white}
