@@ -1,3 +1,5 @@
+import {globeRaster} from './rasterOverlay.js'
+
 // 고정 구간을 쓰므로 화면 확대, 행정구역 선택, 재생 시각에 따라 같은 값의 색이 바뀌지 않는다.
 const population = [
   {min:1,label:'1–19',color:'#4dbeb9'},
@@ -82,23 +84,8 @@ export function activityImage(layer,createCanvas=()=>document.createElement('can
   return frame
 }
 
-// Cesium에도 같은 캔버스를 직접 전달한다. 재생 중 PNG 인코딩과 외부 요청을 하지 않는다.
+export const activityOpacity=disaster=>disaster ? .4 : 1
 export function globeActivity(C,layers) {
-  let previous, overlay
-  return function update(layer) {
-    const frame=activityImage(layer)
-    if (frame===previous) return
-    previous=frame
-    if (overlay) layers.remove(overlay)
-    overlay=null
-    if (!frame) return
-    const {image,extent}=frame
-    const rectangle=C.Rectangle.fromDegrees(...extent)
-    overlay=layers.addImageryProvider({
-      rectangle,tileWidth:image.width,tileHeight:image.height,
-      tilingScheme:new C.GeographicTilingScheme({rectangle,numberOfLevelZeroTilesX:1,numberOfLevelZeroTilesY:1}),
-      minimumLevel:0,maximumLevel:0,hasAlphaChannel:true,errorEvent:new C.Event(),
-      requestImage:async()=>image,getTileCredits:()=>undefined,pickFeatures:()=>undefined
-    })
-  }
+  const update=globeRaster(C,layers)
+  return (layer,disaster)=>update(activityImage(layer),activityOpacity(disaster))
 }

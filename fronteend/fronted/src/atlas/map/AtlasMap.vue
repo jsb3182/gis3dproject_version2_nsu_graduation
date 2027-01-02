@@ -26,10 +26,12 @@ import { buildingLoader, sameView } from './buildings.js'
 import { visibleHomes, homeFeatures } from './homeLayer.js'
 import { routeLines } from './routeLines.js'
 import { planarHazard } from './hazardLayer.js'
+import { disasterImage } from './disasterLayer.js'
+import { planarRaster } from './rasterOverlay.js'
 import { VWorldBounds } from './basemap.js'
 
 const props = defineProps({
-  fire:Object,placing:Boolean,shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, globeImagery:Array, movements:Array, tracks:Array,
+  disaster:Object,fire:Object,placing:Boolean,shelters: Array, selectedId: String, mode: String, focus: Object, imagery: Array, globeImagery:Array, movements:Array, tracks:Array,
   districts:Object,districtCode:String, homes:Array, activeHomeId:[String,Number],
   nativeUrl:String, useNative:Boolean, buildingUrl: String, showBuildings: Boolean, activeBuilding: Object,
   userLocation: Object, cells: Array, closedIds: Array, showShelters: Boolean, showGrid: Boolean, showNetwork: Boolean
@@ -50,13 +52,13 @@ async function showDistricts() {
     if(disposed) return
     districtMap ??= districtLayer(map)
   }
-  districtMap?.draw(props.mode==='3d' ? null : props.districts,props.districtCode)
+  districtMap?.draw(props.mode==='3d' ? null : props.districts,props.districtCode,!!props.disaster)
 }
 function pickDistrict(lon,lat) {
   const district=props.districts?.areas.find(area=>new MultiPolygon(area.polygons).intersectsCoordinate([lon,lat]))
   if(district) emit('district',district.code)
 }
-watch([()=>props.districts,()=>props.districtCode,()=>props.mode],showDistricts)
+watch([()=>props.districts,()=>props.districtCode,()=>props.mode,()=>!!props.disaster],showDistricts)
 function updateBackground() {
   const size = map?.getSize()
   outside.value = !!size && !containsExtent(korea,view.calculateExtent(size))
@@ -112,8 +114,10 @@ const selection = new VectorLayer({zIndex: 3, source: new VectorSource(), style:
 const locate = new VectorLayer({zIndex: 4, source: new VectorSource()})
 const grid = new VectorLayer({zIndex: 1, source: new VectorSource()})
 const {layer:fireZone,update:drawHazard} = planarHazard()
+const {layer:disasterZone,update:drawDisaster} = planarRaster(1.1)
 function updateFire() {
-  if (props.mode !== '3d') drawHazard(props.fire)
+  drawHazard(props.mode==='3d' || props.disaster ? null : props.fire)
+  drawDisaster(props.mode==='3d' ? null : disasterImage(props.disaster))
   refresh3D()
 }
 const housing = new VectorLayer({zIndex:1.15,source:new VectorSource({wrapX:false})})
@@ -338,9 +342,9 @@ async function switchMode() {
   view.cancelAnimations()
   map?.updateSize()
   updateHomes()
+  updateFire()
   if (props.mode !== '3d') {
     movePlanar(last)
-    drawHazard(props.fire)
     updatePins()
     updateGrid()
     updatePaths()
@@ -382,7 +386,7 @@ onMounted(() => {
   // 모드 버튼이나 옆 패널에 초점이 있어도 지도 위의 첫 휠과 드래그를 받는다.
   map = new OlMap({target: planar.value, controls: [], view,
     interactions:defaultInteractions({onFocusOnly:false}),
-    layers: [background, ...imageryLayers, network, grid, housing, paths, traffic, fireZone, pins, selection, locate]})
+    layers: [background, ...imageryLayers, network, grid, housing, paths, traffic, fireZone, disasterZone, pins, selection, locate]})
   showDistricts()
   map.on('change:size', updateBackground)
   map.on('change:size', updateHomes)
@@ -395,7 +399,7 @@ onMounted(() => {
     report(pos)
     if (props.mode === 'split') scene?.go(pos)
   })
-  const layerFilter = layer => layer !== fireZone && layer !== traffic && layer !== paths && (!districtMap || districtMap.canPick(layer))
+  const layerFilter = layer => layer !== disasterZone && layer !== fireZone && layer !== traffic && layer !== paths && (!districtMap || districtMap.canPick(layer))
   map.on('pointermove', e => {
     if (!e.dragging) planar.value.style.cursor = map.hasFeatureAtPixel(e.pixel, {hitTolerance: 3,layerFilter}) ? 'pointer' : 'grab'
   })
@@ -448,6 +452,7 @@ watch(() => [props.shelters, props.selectedId, props.closedIds], updatePins)
 watch(() => [props.showGrid, props.cells], updateGrid)
 watch(() => props.tracks, updatePaths)
 watch(()=>props.fire,updateFire,{deep:true})
+watch([()=>props.disaster,()=>props.disaster?.seconds],updateFire)
 watch(() => props.movements, updateMovements)
 watch(() => props.userLocation, updateUser)
 watch(() => [props.showNetwork, props.mode], ([visible, mode]) => {
@@ -468,6 +473,7 @@ onBeforeUnmount(() => {
   pins.getSource()?.setSource(null)
   districtMap?.dispose()
   map?.dispose()
+  disasterZone.dispose()
 })
 defineExpose({
   zoomBy(delta) {

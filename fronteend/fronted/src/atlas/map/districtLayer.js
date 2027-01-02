@@ -1,20 +1,18 @@
 import VectorLayer from 'ol/layer/Vector.js'
 import VectorSource from 'ol/source/Vector.js'
-import ImageLayer from 'ol/layer/Image.js'
-import ImageSource from 'ol/source/Image.js'
-import { transformExtent } from 'ol/proj.js'
+import { planarRaster } from './rasterOverlay.js'
 import Feature from 'ol/Feature.js'
 import MultiPolygon from 'ol/geom/MultiPolygon.js'
 import { Style, Fill, Stroke, Text } from 'ol/style.js'
 import { pointFeature } from './atlasData.js'
 import { heatColors } from '../districts.js'
-import { activityImage } from './activityHeat.js'
+import { activityImage, activityOpacity } from './activityHeat.js'
 
 export function districtLayer(map) {
   let heat, active, previous, selected, disposed=false
   const source=new VectorSource({wrapX:false})
   const shade=new VectorLayer({source,zIndex:0.6,declutter:true,style:styleFor})
-  const activity=new ImageLayer({zIndex:0.5})
+  const {layer:activity,update:drawActivity}=planarRaster(0.5)
   map.addLayer(activity)
   map.addLayer(shade)
   function styleFor(feature,resolution) {
@@ -41,15 +39,14 @@ export function districtLayer(map) {
     heat.setBlur(Math.ceil(radius*1.12))
   }
   map.getView().on('change:resolution',rescale)
-  async function draw(layer,code) {
+  async function draw(layer,code,disaster=false) {
+    activity.setOpacity(activityOpacity(disaster))
     if(previous===layer && selected===code) return
     selected=code
     if(previous===layer) { shade.changed();return }
     const reuse=active?.activity && layer?.activity && active.areas===layer.areas
     previous=active=layer
-    const frame=activityImage(layer)
-    if(frame) activity.setExtent(transformExtent(frame.extent,'EPSG:4326','EPSG:3857'))
-    activity.setSource(frame ? new ImageSource({projection:'EPSG:4326',loader:()=>frame}) : null)
+    drawActivity(activityImage(layer))
     // 같은 179개 경계는 재생 시각마다 다시 투영하지 않는다.
     if(reuse) { shade.changed(); return }
     source.clear(true)
