@@ -1,7 +1,9 @@
 import {cityRouter, gap, speeds, crowding} from './cityRouter.js'
 import {optimizeCity} from './cityOptimize.js'
+import {validateHazard} from './cityHazard.js'
+import {riskShare} from './cityResearch.js'
 
-export const presets={minutes:10,count:3,capacity:3887,priority:0,seed:42,land:'review',delay:15,crowd:0,closed:'',fire:null,manual:null}
+export const presets={minutes:10,count:3,capacity:3887,priority:0,seed:42,land:'review',delay:15,crowd:0,closed:'',fire:null,bottleneck:null,manual:null}
 const byTime=(a,b)=>a.time-b.time || a.key-b.key || a.site-b.site
 const empty=()=>({time:0,network:0,slow:0,capacity:0,hazard:0})
 function validate(o) {
@@ -10,9 +12,12 @@ function validate(o) {
   if(![5,10,15,20].includes(o.minutes)||!range(o.capacity,1,100000)||!range(o.count,1,10)||
     !range(o.delay,0,120)||!range(o.crowd,0,100)||!range(o.priority,0,100)||
     !['all','priority','review'].includes(o.land)) throw Error('대피 조건의 입력 범위를 확인하세요.')
-  for(const p of [o.fire,o.manual]) if(p && !(Number.isFinite(p.lon)&&Number.isFinite(p.lat)))
+  for(const p of [o.fire,o.manual,o.bottleneck]) if(p && !(Number.isFinite(p.lon)&&Number.isFinite(p.lat)))
     throw Error('지도에서 위치를 지정하세요.')
-  if(o.fire && !range(o.fire.radius,20,1000)) throw Error('차단 반경은 20~1,000m로 지정하세요.')
+  if(o.fire) validateHazard(o.fire)
+  const b=o.bottleneck
+  if(b && (o.fire || !range(b.radius,20,1000) || !range(b.penalty,10,300) || Math.abs(b.lon)>180 || Math.abs(b.lat)>90))
+    throw Error('혼잡 구간의 반경과 시간 가산율을 확인하세요.')
 }
 
 // 도착 시간순으로 각 시설의 공통 정원을 차감한다. 잔여 수요는 다른 시설에도 계속 배정한다.
@@ -27,7 +32,7 @@ export function allocate(trips,need,stock,record) {
   }
 }
 
-export function computeCity(data,options={}) {
+export function computeCity(data,options={},ai=null) {
   const settings={...presets,...options}
   validate(settings)
   const {areas,cells,sites}=data
@@ -52,7 +57,7 @@ export function computeCity(data,options={}) {
   for(const p of data.candidates) {
     if(settings.land==='priority' && p.land.status!=='priority') continue
     if(settings.land==='review' && p.land.status==='exclude') continue
-    if(settings.fire && gap(p,settings.fire)<=settings.fire.radius) continue
+    if(settings.fire && router.unsafeDestination(p)) continue
     candidates.set(p.id,[])
     points.set(p.id,p)
   }
@@ -114,10 +119,11 @@ export function computeCity(data,options={}) {
   for(const [k,trips] of candidates) {
     if(trips.some(t=>remaining[t.key]>0)) pool.push(points.get(k))
   }
+  const vulnerability=ai ? cells.map(c=>riskShare(ai.areas[c.code])??0) : null
   // 후보 단독·조합 평가에서는 경로 도형을 복제하지 않는다.
   function evaluate(ids,full=false) {
     const need=remaining.slice(), gains={}, flows=[], available=new Set()
-    let gain=0, senior=0, saved=0, coverage=0, median=(people-before.served)*limit*2
+    let gain=0, senior=0, saved=0, vulnerable=0, coverage=0, median=(people-before.served)*limit*2
     const trips=ids.flatMap(id=>candidates.get(id)).sort(byTime)
     for(const {key,time} of trips) {
       if(!available.has(key)) {
@@ -130,13 +136,14 @@ export function computeCity(data,options={}) {
     allocate(trips,need,stock,(t,n)=>{
       const code=cells[t.key>>1].code
       gain+=n
+      if(vulnerability) vulnerable+=n*vulnerability[t.key>>1]
       senior+=n*(t.key%2)
       gains[code]=(gains[code]||0)+n
       saved+=n*(limit-t.time)
       if(full) flows.push({...t,n})
     })
     const equity=Object.keys(gains).filter(code=>gains[code]*10>=areas[code].people).length
-    if(!full) return {gain,older:senior,equity,saved,median,coverage}
+    if(!full) return {gain,older:senior,equity,saved,median,coverage,vulnerable}
     const rows=Object.fromEntries(Object.entries(areas).map(([code,r])=>[code,{...r,code,
       before:before.areas[code]||0,served:(before.areas[code]||0)+(gains[code]||0),servedOlder:0,reasons:empty()}]))
     for(const t of [...beforeTrips,...flows]) if(t.key%2) rows[cells[t.key>>1].code].servedOlder+=t.n
@@ -154,9 +161,9 @@ export function computeCity(data,options={}) {
       return {...p,name:areas[p.code].name,assigned:settings.capacity-stock.get(id)}
     })
     return {gain,served:before.served+gain,older:before.older+senior,equity,saved,median,coverage,
-      pins,areas:Object.values(rows),flows}
+      pins,areas:Object.values(rows),flows,...(ai ? {vulnerable} : {})}
   }
-  const comparisons=optimizeCity({candidates:pool,count:settings.count,priority:settings.priority,seed:settings.seed,evaluate})
+  const comparisons=optimizeCity({candidates:pool,count:settings.count,priority:settings.priority,seed:settings.seed,evaluate,withAI:!!ai})
   if(settings.manual) {
     const ordered=[...candidates.keys()].map(id=>points.get(id)).sort((a,b)=>gap(a,settings.manual)-gap(b,settings.manual))
     if(!ordered.length||gap(ordered[0],settings.manual)>400) throw Error('선택한 위치 400m 안에 조건에 맞는 교차점이 없습니다. 위치나 토지 조건을 바꿔 주세요.')
@@ -179,15 +186,28 @@ export function computeCity(data,options={}) {
   const tracks=[]
   for(const [key,goals] of paths) {
     const cell=cells[key>>1]
+    const clear=new Map()
+    if(settings.fire || settings.bottleneck) {
+      router.search(cell,key%2,'clear')
+      for(const id of goals.keys()) {
+        const node=id<0 ? points.get(id).node : id
+        clear.set(id,{time:router.dist[node],nodes:router.path(node).nodes})
+      }
+    }
     router.search(cell,key%2)
     for(const [id,trips] of goals) {
       const end=points.get(id)
-      const {points:road,times}=router.path(id<0 ? end.node : id)
+      const node=id<0 ? end.node : id
+      const {points:road,times,nodes}=router.path(node)
+      const normal=clear.get(id)
+      const detour=normal && (normal.nodes.length!==nodes.length || nodes.some((n,i)=>n!==normal.nodes[i]))
+      const extra=normal ? Math.max(0,router.dist[node]-normal.time) : 0
       const coords=[[cell.lon,cell.lat],...road,[end.lon,end.lat]]
-      const index=tracks.push({coords,times:[0,...times,trips[0].time],code:cell.code,site:id})-1
+      const index=tracks.push({coords,times:[0,...times,trips[0].time],code:cell.code,site:id,
+        ...(normal ? {detour,extra:extra>1e-5?extra:0} : {})})-1
       for(const t of trips) t.path=index
     }
   }
   return {settings,people,older,before,beforeTrips,plans,alternatives,tracks,osm:data.osm,registration:data.registration,
-    counts:data.counts,audit:data.audit,sites,blocked:router.blocked,eligible:pool.length}
+    counts:data.counts,audit:data.audit,sites,ai,initialBlocked:router.initialBlocked,bottleneckLinks:router.bottleneckLinks,blocked:router.blocked,eligible:pool.length}
 }

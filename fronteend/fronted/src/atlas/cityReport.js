@@ -1,6 +1,9 @@
 // 웹 지도의 현재 결과만 읽는다. 원본 위치 파일이나 개인별 이동 내역을 포함하지 않는다.
 import {addedWalkSeconds,findPlan,optionLabel,representativePlans} from './cityPlans.js'
+import {routeImpact,hazardNames} from './cityResearch.js'
+import {hazardRadius} from './cityHazard.js'
 const methods=new Map([
+  ['ai','NSGA-II AI 연계안'],
   ['nsga','NSGA-II'],['ga','유전 알고리즘'],['greedy','탐욕법'],['random','무작위'],
   ['median','P-Median 근사'],['mclp','MCLP 근사'],['manual','직접 지정']
 ])
@@ -44,18 +47,25 @@ export function cityCSV(result,id) {
   const head=['구','법정동·리','지도 코드','법정동코드','주민등록 기준일','주민등록 인구','65세 이상',
     '설치 전 배정(명)','설치 후 배정(명)','증가(명)','설치 후 배정률(%)','설치 후 65세 이상 배정(명)','미배정(명)',
     ...causes.map(([,title])=>title+'(명)'),'배치안','제한시간(분)','실제 추가 수','신규 정원(명/곳)',
-    '고령 가중치(%)','신호 대기(초)','혼잡 가중치(%)','토지 필터','폐쇄 시설','화재 경도','화재 위도','반경(m)',
-    '지정 경도','지정 위도','보행망 기준일','주거용 주건축물 수','대장·건물 일대일 연결 수','난수 시드','선정 노드 번호']
+    '고령 가중치(%)','신호 대기(초)','혼잡 가중치(%)','토지 필터','폐쇄 시설','시나리오 경도','시나리오 위도','초기 반경(m)',
+    '지정 경도','지정 위도','보행망 기준일','주거용 주건축물 수','대장·건물 일대일 연결 수','난수 시드','선정 노드 번호',
+    '시나리오','분당 확산(m)','확산 시작(초)','혼잡 구간 가산(%)','연결 출발점','미연결 출발점',
+    '기본 10분 GNN 도달','기본 10분 로지스틱 도달','기본 10분 보행망 도달','GNN 오판','GNN 누락']
   const rows=(plan.areas??[]).map(a=>{
     const code=String(a.code??'')
     const observed=available(a.people)
+    const zone=s.fire??s.bottleneck
+    const ai=result.ai?.areas[code]
     return [a.gu,a.name,code,/^\d{8}$/.test(code)?code+'00':code,result.registration,value(a.people),value(a.older),
       observed?value(a.before):null,observed?value(a.served):null,observed?delta(a.served,a.before):null,
       rate(a.served,a.people),observed?value(a.servedOlder):null,delta(a.people,a.served),
       ...causes.map(([k])=>observed?value(a.reasons?.[k]):null),method(plan),value(s.minutes),plan.pins?.length,
       value(s.capacity),value(s.priority),value(s.delay),value(s.crowd),landRules.get(s.land),s.closed,
-      value(s.fire?.lon),value(s.fire?.lat),value(s.fire?.radius),value(s.manual?.lon),value(s.manual?.lat),
-      result.osm,value(a.ledger?.housing),value(a.matched),value(s.seed),plan.ids?.join(' / ')]
+      value(zone?.lon),value(zone?.lat),value(zone?.radius),value(s.manual?.lon),value(s.manual?.lat),
+      result.osm,value(a.ledger?.housing),value(a.matched),value(s.seed),plan.ids?.join(' / '),
+      s.bottleneck?'혼잡':s.fire?hazardNames[s.fire.kind??'fire']:'없음',
+      s.fire?s.fire.growth??0:null,s.fire?s.fire.delay??0:null,value(s.bottleneck?.penalty),
+      ai?.total,ai?.unlinked,...['gnn','logistic','reachable','falsePositive','missed'].map(k=>ai?.total?value(ai[k]):null)]
   })
   return '\uFEFF'+[head,...rows].map(row=>row.map(quote).join(',')).join('\r\n')+'\r\n'
 }
@@ -76,9 +86,34 @@ function conditions(s) {
     ['제한시간',fmt(s.minutes,'분')],['희망 추가 수',fmt(s.count,'곳')],['신규 정원',fmt(s.capacity,'명/곳')],
     ['고령 가중치',fmt(s.priority,'%')],['신호 대기',fmt(s.delay,'초')],['혼잡 가중치',fmt(s.crowd,'%')],
     ['토지 필터',landRules.get(s.land)],['폐쇄 시설',s.closed||'없음'],['직접 지정',point(s.manual)],
-    ['재난 지점',s.fire?point(s.fire)+' · 반경 '+fmt(s.fire.radius,'m'):'없음'],['난수 시드',value(s.seed)]
+    ['재난 지점',s.fire?hazardNames[s.fire.kind??'fire']+' '+point(s.fire)+' · 반경 '+fmt(s.fire.radius,'m'):'없음'],
+    ...(s.fire?[['반경 변화',fmt(s.fire.delay??0,'초 후')+' 분당 '+fmt(s.fire.growth??0,'m')+' · 종료 '+fmt(hazardRadius(s.fire,s.minutes*60),'m')]]:[]),
+    ...(s.bottleneck?[['혼잡 구간',point(s.bottleneck)+' · 반경 '+fmt(s.bottleneck.radius,'m')+' · 가산 '+fmt(s.bottleneck.penalty,'%')]]:[]),
+    ['난수 시드',value(s.seed)]
   ]
   return '<dl>'+items.map(([k,v])=>`<div><dt>${escape(k)}</dt><dd>${escape(v)}</dd></div>`).join('')+'</dl>'
+}
+
+function scenarios(result,plan) {
+  const ai=result.ai, s=result.settings??{}
+  let body=''
+  if(ai) {
+    const scores=result.plans.filter(p=>p.id==='ai'||p.id==='nsga').map(p=>[method(p),fmt(p.gain),fmt(p.older),fmt(p.vulnerable)])
+    body+='<section><h2>기본 10분 보행권과 AI 연계 입지</h2><p>연결 출발점 '+fmt(ai.total,'곳')+
+      '에서 일반 속도 4km/h, 신호 15초, 혼잡·재난·정원 제한 없이 기존 시설에 도달하는 곳은 보행망 '+fmt(ai.reachable,'곳')+
+      ', GNN '+fmt(ai.gnn,'곳')+', 로지스틱 회귀 '+fmt(ai.logistic,'곳')+'입니다. 미연결 '+fmt(ai.unlinked,'곳')+
+      '은 제외했습니다. GNN의 도달 오판 '+fmt(ai.falsePositive,'곳')+', 누락 '+fmt(ai.missed,'곳')+'은 보행망 계산과의 차이입니다.</p>'+
+      table(['배치안','추가 배정(명)','65세 이상 전체 배정(명)','취약도 점수'],scores)+
+      '<small>추가 배정 인원에 출발 구역의 기본 GNN 미도달률을 곱해 합산한 값입니다. 현장 관측값이 없으며 실제 배정은 선택한 시나리오의 보행망과 정원으로 계산했습니다.</small></section>'
+  }
+  if((s.fire||s.bottleneck)&&result.tracks&&result.beforeTrips&&plan.flows) {
+    const imp=routeImpact(result,plan)
+    body+='<section><h2>선택안 설치 후의 모의 우회</h2><p>'+
+      (s.fire?'원형 확산 가정 · 차단 도로 '+fmt(result.initialBlocked)+' → '+fmt(result.blocked,'구간'):'혼잡 적용 '+fmt(result.bottleneckLinks,'구간'))+
+      ' · 우회 '+fmt(imp.diverted,'명')+' · 지연 '+fmt(imp.delayed,'명')+
+      '</p><small>같은 출발지와 목적지에서 위험·병목 조건을 해제한 경우와 비교했습니다. 두 인원은 중복될 수 있습니다. 실제 재해 확산이나 통행 상태를 예측하지 않습니다.</small></section>'
+  }
+  return body
 }
 
 function comparison(result,plan) {
@@ -174,6 +209,7 @@ ${summary(result,plan)}
 <section><h2>시뮬레이션 조건</h2>${conditions(s)}</section>
 <section><h2>배치 방법별 비교</h2>${comparison(result,plan)}
 <small>공통 후보 선별은 ${fmt(prep?.prepTests,'회')} 평가에 ${fmt(prep?.prepMs,'ms')}가 걸렸습니다. 표에는 각 방법의 개별 탐색 시간을 표시합니다. 실행 환경에 따라 시간이 달라지며 최적해를 보장하지 않습니다.</small></section>
+${scenarios(result,plan)}
 ${frontierTable(result,plan)}
 <section><h2>선택한 배치안의 후보지</h2>${candidates(plan.pins,areas)}
 <small>좌표는 WGS84 경도·위도입니다. 인근 국공유지는 후보 교차점 반경 100m 이내의 대·학교용지·주차장 중 가장 가까운 국공유 필지까지의 거리입니다. 미확인에는 자료가 없는 곳도 포함됩니다. 학교 거리는 운영 중인 국공립 초·중·고등학교 좌표까지의 직선거리입니다.</small>

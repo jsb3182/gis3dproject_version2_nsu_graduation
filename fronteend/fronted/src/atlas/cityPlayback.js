@@ -12,8 +12,8 @@ export function cityLayer(rows,plan,metric,after) {
   return {areas,buckets,ceiling:100,metric:'city',meta:{title:(after?'설치 후 '+labels[metric]:'설치 전 미배정')+' 비율',unit:'%'}}
 }
 
-export function tripsFor(result,plan,code,senior) {
-  const accept=t=>(!code||result.tracks[t.path].code===code) && (!senior||t.key%2===1)
+export function tripsFor(result,plan,code,senior,detoursOnly=false) {
+  const accept=t=>(!detoursOnly||result.tracks[t.path].detour) && (!code||result.tracks[t.path].code===code) && (!senior||t.key%2===1)
   return result.beforeTrips.concat(plan.flows).filter(accept).map(t=>{
     const {coords,times}=result.tracks[t.path]
     return {added:t.site>=0,senior:t.key%2===1,n:t.n,time:t.time,

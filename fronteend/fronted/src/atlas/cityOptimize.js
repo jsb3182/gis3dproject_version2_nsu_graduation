@@ -23,16 +23,21 @@ function shuffle(items,draw) {
 }
 
 // 각 기법은 자기 평가 결과만 재사용한다. 경로 등 부가 자료는 조합마다 저장하지 않는다.
-function evaluator(evaluate,priority) {
+function evaluator(evaluate,priority,withAI=false) {
   const cache=new Map()
   function score(sites) {
     const ids=sites.slice().sort(ascending), key=ids.join(',')
     if(!cache.has(key)) {
-      const {gain,older,equity,saved,median,coverage}=evaluate(ids)
+      const {gain,older,equity,saved,median,coverage,vulnerable}=evaluate(ids)
+      if(withAI && (!Number.isFinite(vulnerable)||vulnerable<0||vulnerable>gain+1e-6))
+        throw Error('취약도 가중 배정값을 확인하세요.')
       if(![gain,older,equity,saved,median,coverage].every(Number.isFinite))
         throw Error('도시 배치 평가값을 확인하세요.')
+      const weighted=(100-priority)*gain+priority*older
+      // 추가 배정 1인에 출발 구역의 미도달률만큼 부가 가치를 둔다. 기존 6개 방법은 그대로 둔다.
       cache.set(key,{ids,key,gain,older,equity,saved,median,coverage,
-        weighted:(100-priority)*gain+priority*older})
+        weighted:withAI ? weighted+100*vulnerable : weighted,
+        ...(withAI ? {vulnerable} : {})})
     }
     return cache.get(key)
   }
@@ -134,17 +139,17 @@ function greedy({pool,count,fits,feasible,score},compare) {
 }
 
 // NSGA-II 비지배 정렬과 목표별 정규화 혼잡 거리. 순위와 거리 동률에만 가중치를 쓴다.
-function pareto(rows) {
+function pareto(rows,axes) {
   const nodes=rows.map(value=>({value,beats:[],loss:0,gap:0}))
   for(const a of nodes) for(const b of nodes) {
-    if(a===b || !AXES.every(k=>a.value[k]>=b.value[k]) || !AXES.some(k=>a.value[k]>b.value[k])) continue
+    if(a===b || !axes.every(k=>a.value[k]>=b.value[k]) || !axes.some(k=>a.value[k]>b.value[k])) continue
     a.beats.push(b)
     b.loss++
   }
   const ranked=[]
   let front=nodes.filter(a=>!a.loss)
   while(front.length) {
-    for(const k of AXES) {
+    for(const k of axes) {
       front.sort((a,b)=>a.value[k]-b.value[k])
       const last=front.length-1, width=front[last].value[k]-front[0].value[k]
       if(!width) continue
@@ -162,10 +167,10 @@ function pareto(rows) {
   return ranked
 }
 
-function genetic({pool,count,score,cache,repair,draw,witness},multi) {
+function genetic({pool,count,score,cache,repair,draw,witness,axes=AXES},multi) {
   const single=pool.map(id=>score([id]))
   if(count===1) return single.sort(preferred)[0].ids
-  const select=rows=>(multi?pareto(rows):rows.sort(preferred)).slice(0,POPULATION)
+  const select=rows=>(multi?pareto(rows,axes):rows.sort(preferred)).slice(0,POPULATION)
   const initial=new Map()
   const add=(batch,order)=>{
     const ids=repair(order,count)
@@ -174,7 +179,7 @@ function genetic({pool,count,score,cache,repair,draw,witness},multi) {
     batch.set(row.key,row)
   }
   add(initial,witness)
-  for(const k of ['weighted',...AXES]) add(initial,single.slice().sort(criterion(k)).map(r=>r.ids[0]))
+  for(const k of ['weighted',...axes]) add(initial,single.slice().sort(criterion(k)).map(r=>r.ids[0]))
   for(let i=0;i<POPULATION*3 && initial.size<POPULATION;i++) add(initial,shuffle(pool,draw))
   let parents=select([...initial.values()])
   const tournament=()=>parents[Math.min(draw(parents.length),draw(parents.length))].ids
@@ -189,7 +194,7 @@ function genetic({pool,count,score,cache,repair,draw,witness},multi) {
     }
     parents=select([...batch.values()])
   }
-  // 가중합과 네 목표로 동률을 깨므로, 방문한 완전한 조합에서 지배된 안은 선택되지 않는다.
+  // 가중합과 배치 목표로 동률을 깨므로, 방문한 완전한 조합에서 지배된 안은 선택되지 않는다.
   return [...cache.values()].filter(r=>r.ids.length===count).sort(preferred)[0].ids
 }
 
@@ -229,7 +234,7 @@ function frontier(cache,count) {
 }
 
 /** 점 좌표는 WGS84. 평가 함수는 정렬한 후보 ID 목록을 받고 여섯 지표를 반환한다. */
-export function optimizeCity({candidates,count,evaluate,seed=42,priority=0}) {
+export function optimizeCity({candidates,count,evaluate,seed=42,priority=0,withAI=false}) {
   const start=performance.now()
   if(!Number.isInteger(count) || count<1 || count>10 || !Number.isFinite(priority) ||
       priority<0 || priority>100 || !Number.isSafeInteger(seed) || typeof evaluate!=='function')
@@ -246,13 +251,15 @@ export function optimizeCity({candidates,count,evaluate,seed=42,priority=0}) {
   const spacingRules=spacing(pool,points)
   const witness=spacingRules.feasible(pool,count)
   const prepMs=performance.now()-start
-  return METHODS.map(id=>{
+  // 모든 방법에 같은 후보 수·이격 규칙·정원을 적용해 입지 선정 효과만 비교한다.
+  return (withAI ? [...METHODS,'ai'] : METHODS).map(id=>{
     const begin=performance.now()
-    const context={pool,...spacingRules,...evaluator(evaluate,priority),draw:randomSource(seed),
+    const context={pool,...spacingRules,...evaluator(evaluate,priority,id==='ai'),draw:randomSource(seed),
+      axes:id==='ai' ? [...AXES,'vulnerable'] : AXES,
       count:witness.length,witness}
     let ids=[]
     if(witness.length) {
-      if(id==='ga' || id==='nsga') ids=genetic(context,id==='nsga')
+      if(id==='ga' || id==='nsga' || id==='ai') ids=genetic(context,id!=='ga')
       else if(id==='random') ids=context.feasible(shuffle(pool,context.draw),witness.length)
       else ids=greedy(context,id==='median'?criterion('median'):id==='mclp'?criterion('coverage'):preferred)
       if(ids.length!==witness.length) ids=witness
