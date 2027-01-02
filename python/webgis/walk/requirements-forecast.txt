@@ -1,0 +1,5 @@
+# 주간 이동량 예측을 갱신할 때만 사용한다. 배포 서버에는 모델을 설치하지 않는다.
+-r ../../requirements.txt
+numpy>=2,<3
+scikit-learn==1.10.0
+xgboost==3.5.0
