@@ -8,7 +8,7 @@ const props=defineProps({c:{type:Object,required:true},busy:Boolean})
 const emit=defineEmits(['apply','plan','play','pick'])
 const options=reactive({})
 const activity=computed(()=>props.c.result.activity)
-const robust=computed(()=>props.c.result.robust)
+const robust=computed(()=>props.c.result.disaster ? null : props.c.result.robust)
 const rate=v=>(100*v).toFixed(2)+'%'
 const settings=computed(()=>props.c.result.settings)
 watch(settings,s=>Object.assign(options,{activity:s.activity,percent:s.percent,weight:s.weight,connected:s.connected}),{immediate:true})
@@ -44,7 +44,8 @@ function play() {
       </div>
       <label class="check"><input v-model="options.connected" type="checkbox"/>보행망 미연결 출발점의 인구 고정</label>
       <p>각 구의 65세 미만 인구 일부를 해당 용도 건물이 있는 격자로 옮겨 봅니다. 복합은 세 용도에 ⅓씩 배분합니다. 상주 기준은 인구를 옮기지 않습니다.</p>
-      <button class="primary" @click="emit('apply',{...options,robust:true})">수요 적용 및 강건안 비교</button>
+      <button v-if="c.result.disaster" class="primary" @click="emit('apply',{...options,robust:false})">이 수요로 재난 다시 계산</button>
+      <button class="primary" @click="emit('apply',{...options,robust:true})">{{c.result.disaster?'재난 해제 후 수요별 비교':'수요 적용 및 강건안 비교'}}</button>
     </fieldset>
     <template v-if="robust">
       <h3>적용 결과 · {{uses[activity.id]}}</h3>

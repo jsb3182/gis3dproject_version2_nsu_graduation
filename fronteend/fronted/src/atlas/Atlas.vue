@@ -6,6 +6,8 @@ import { BarChart3, Map as MapIcon, Route, Info, LocateFixed, Layers, Minus, Plu
 import { useHourly, hourlyOrigin, localOrigin, HOURLY_API } from './useHourly.js'
 import {useCity} from './useCity.js'
 import {hazardNames} from './cityResearch.js'
+import {risks} from './disasterData.js'
+import {disasterColors} from './map/disasterLayer.js'
 import { useSiting } from './useSiting.js'
 import { palette as planColors } from './siting.js'
 import SitingTimeline from './SitingTimeline.vue'
@@ -144,11 +146,17 @@ function showHome(value,zoom=false) {
   }
 }
 function pick(site) {
+  if(city.value && String(site?.id).startsWith('outdoor-')) return onPin(site.id)
   dismiss()
   if (site) { a.select(site); open.value = false }
 }
 function onPin(id) {
   dismiss()
+  if(city.value && String(id).startsWith('outdoor-')) {
+    const site=c.result.sites.find(s=>s.id===id)
+    if(site) notify(site.name+' · '+site.type+(site.node<0?' · 보행망 미연결':' · 정원 미제공'))
+    return
+  }
   if(city.value && String(id).startsWith('city-')) return cityZoom(c.plan.pins[Number(id.slice(5))])
   if (siting.value && typeof id==='string' && id.startsWith('plan-')) return showPlan(Number(id.slice(5)))
   if (id) { a.selectedId = id; open.value = false }
@@ -242,11 +250,16 @@ async function playCity(detoursOnly=false) {
   await nextTick()
   if(!c.tracks.length) notify('이 조건에서 배정된 경로가 없습니다.')
   const points=c.tracks.flatMap(t=>t.track.coords.map(([lon,lat])=>({lon,lat})))
-  if(c.hazard && !c.current) {
+  if(c.disaster && !c.current) {
+    focusDisaster(c.result.settings.event)
+  } else if(c.hazard && !c.current) {
     const {lon,lat,maxRadius}=c.hazard
     const span=Math.max(maxRadius*1.45,500)
     map.value?.fitRegion([{lon:lon-span/89100,lat:lat-span/111000},{lon:lon+span/89100,lat:lat+span/111000}],17,true)
   } else if(points.length) map.value?.fitRegion(points,17,true)
+}
+function focusDisaster({lon,lat}) {
+  a.focus={lon,lat,zoom:14}
 }
 function cityLocation(point) {
   if(!city.value || !c.choosing) return
@@ -289,8 +302,9 @@ watch(()=>city.value && c.result,(r,last)=>{
   // 조건 변경 때 전체 보기 이벤트가 사용자가 찍은 위치를 덮지 않도록 한다.
   const moved=key=>r.settings[key] && JSON.stringify(r.settings[key])!==JSON.stringify(last.settings[key])
   if(moved('manual')) cityZoom(c.plan.pins[0])
+  else if(moved('event')) nextTick(()=>focusDisaster(r.settings.event))
   else if(moved('fire') || moved('bottleneck')) cityZoom(c.hazard)
-  else if(!r.settings.manual && !c.hazard && (last.settings.manual || last.settings.fire || last.settings.bottleneck)) nextTick(fitDistrict)
+  else if(!r.settings.manual && !c.hazard && (last.settings.manual || last.settings.event || last.settings.fire || last.settings.bottleneck)) nextTick(fitDistrict)
 })
 watch(()=>siting.value && !!p.layer,ready=>{if (ready && p.preview==null) nextTick(fitDistrict)})
 watch(()=>a.area,area=>{if(area && !city.value && !hourly.value && !siting.value && (thematic.value || building.value)) districts.load()})
@@ -500,13 +514,13 @@ onUnmounted(() => {
         <HourlyPanel v-else-if="hourly" @city="chooseTab('city')" @siting="chooseTab('siting')" :h="h" @pick="selectDistrict" @preview="routePreview(h.example,false)"
           @simulate="routePreview()" @fit="fitDistrict" @info="info.showModal()"/>
         <DistrictPanel v-else-if="thematic && a.area" :d="d" @pick="selectDistrict" @fit="fitDistrict" @building="inspectDistrict" @info="info.showModal()"/>
-        <ResearchPanel v-else-if="a.area" @themes="chooseTab('themes')" @preview="routePreview()" @simulate="chooseTab('sim')" @info="info.showModal()"/>
+        <ResearchPanel v-else-if="a.area" :city-enabled="showHourly" @city="chooseTab('city')" @themes="chooseTab('themes')" @preview="routePreview()" @simulate="chooseTab('sim')" @info="info.showModal()"/>
         <div v-else class="empty">분석 결과를 준비하고 있습니다.</div>
       </aside>
       <section class="geography" :class="{hybrid:hasGlobe, comparing:a.mode === 'split', simulating:playingView,
         'timed-plan':cityPlaying || comparingPlan && p.weighted && p.population?.timed}" aria-label="대피소 지도">
-        <AtlasMap ref="map" :fire="city ? c.hazard : null" :placing="city && !!c.choosing" @place="cityLocation" :shelters="thematic ? d.sites : a.visible" :districts="thematic ? d.layer : null" :district-code="d.selected" @district="selectDistrict" :mode="a.mode" :selected-id="a.selectedId" :focus="a.focus"
-          :user-location="a.location" :cells="hourly ? h.cells : a.cells" :closed-ids="city ? (c.result?.settings.closedId ? [c.result.settings.closedId] : []) : a.closed" :show-grid="hourly ? !!h.result : a.gridVisible"
+        <AtlasMap ref="map" :disaster="city ? c.disaster : null" :fire="city ? c.hazard : null" :placing="city && !!c.choosing" @place="cityLocation" :shelters="thematic ? d.sites : a.visible" :districts="thematic ? d.layer : null" :district-code="d.selected" @district="selectDistrict" :mode="a.mode" :selected-id="a.selectedId" :focus="a.focus"
+          :user-location="a.location" :cells="hourly ? h.cells : a.cells" :closed-ids="city ? (c.result?.disaster?.excludedIds ?? (c.result?.settings.closedId ? [c.result.settings.closedId] : [])) : a.closed" :show-grid="hourly ? !!h.result : a.gridVisible"
           :show-network="network" @network-error="disableNetwork"
           :imagery="imagery" :globe-imagery="globeImagery" @imagery-error="fallbackMap"
           :native-url="nativeUrl" :use-native="useNative" @native-state="nativeState = $event"
@@ -518,7 +532,7 @@ onUnmounted(() => {
           @error="a.mode = '2d'; notify($event)"/>
         <div v-if="city && c.status==='loading'" class="floating city-place" role="status">경로와 입지를 계산하고 있습니다.</div>
         <button v-else-if="city && c.choosing" class="floating city-place" @click="c.choosing='';open=true">
-          지도에서 {{c.choosing==='fire'?hazardNames[c.placingKind]:'후보'}} 위치 선택 · 취소 <X :size="15"/>
+          지도에서 {{c.choosing==='event'?'재난 시작':c.choosing==='fire'?hazardNames[c.placingKind]:'후보'}} 위치 선택 · 취소 <X :size="15"/>
         </button>
         <div class="map-top">
           <div class="mode-control floating">
@@ -637,6 +651,19 @@ onUnmounted(() => {
           <span v-if="!p.after && comparingPlan"><i style="background:#985016"></i>{{p.weighted?'미배정':'시간 내 경로 없음'}}</span>
           <span v-if="a.mode==='3d' && !p.after && !comparingPlan">설치 전 · 10분 기준</span>
         </div>
+        <div v-else-if="city && c.disaster && c.status==='ready'" :class="['legend','floating','thematic-key','disaster-key',{raised:cityPlaying}]">
+          <div><b>연구 가정</b><template v-for="l in c.disaster.layers" :key="l.kind">
+            <i :style="{background:disasterColors[l.kind]}"></i><span>{{risks[l.kind]}}{{c.disaster.seconds<l.start?' 대기':''}}</span>
+          </template></div>
+          <div>진할수록 강함 · 점선은 최종 범위{{c.disaster.layers.length>1?' · 빗금은 중첩':''}}</div>
+          <div v-if="d.layer?.activity">{{d.layer.meta.title}} · 명
+            <span v-for="b in d.layer.buckets" :key="b.label" :style="{borderTop:'4px solid '+b.color}">{{b.label}}</span>
+          </div>
+          <div v-else-if="d.layer && a.mode!=='3d' && !cityPlaying" class="breaks">
+            <span v-for="b in d.layer.buckets" :key="b.min"><i :style="{background:b.color}"></i>{{b.label}}</span>
+            <span>100%</span>
+          </div>
+        </div>
         <div v-else-if="city && d.layer?.activity && d.status==='ready'" :class="['legend','floating','thematic-key','activity-key',{raised:cityPlaying}]">
           <div><b>{{d.layer.meta.title}}</b>단위 · 명</div>
           <div v-if="d.layer.hot.length" class="breaks"><span v-for="step in d.layer.buckets" :key="step.label"><i :style="{background:step.color}"></i>{{step.label}}</span></div>
@@ -670,7 +697,7 @@ onUnmounted(() => {
           <span v-if="hasGlobe && !useNative && showBuildings && buildingState.count">건물 층당 {{METERS_PER_FLOOR}}m 추정</span>
           <span v-if="!city && showBuildings && a.view.zoom>=14 && !building">건물을 눌러 분석</span>
         </div>
-        <SitingTimeline v-if="cityPlaying" :p="c" @close="c.stop();c.after=true;fitDistrict()"/>
+        <SitingTimeline v-if="cityPlaying" :p="c" @close="c.stop();c.after=true;c.disaster && !c.current ? focusDisaster(c.result.settings.event) : fitDistrict()"/>
         <SitingTimeline v-else-if="comparingPlan" :p="p" @close="closePlan"/>
         <div v-else-if="routeView" class="timeline floating">
           <button class="play" @click="toggleRoute" :aria-label="h.running ? '경로 일시 정지' : '경로 재생'">

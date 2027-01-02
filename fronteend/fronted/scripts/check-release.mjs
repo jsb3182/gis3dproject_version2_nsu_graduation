@@ -2,7 +2,10 @@
 import assert from 'node:assert/strict'
 import {cityBase,decodeCity} from '../src/atlas/cityData.js'
 import {intersects} from '../src/atlas/cityRouter.js'
-import {computeCity} from '../src/atlas/cityEngine.js'
+import {computeCity,presets} from '../src/atlas/cityEngine.js'
+import {disasterBase,decodeDisaster,risks} from '../src/atlas/disasterData.js'
+import {exampleEvent,studyDisaster} from '../src/atlas/disasterStudy.js'
+import {makeDisasters} from '../src/atlas/disasterModel.js'
 import {activityBase,activityScenarios,validateActivity} from '../src/atlas/cityActivity.js'
 import {cityFrame,tripsFor} from '../src/atlas/cityPlayback.js'
 import {readFileSync} from 'node:fs'
@@ -174,7 +177,9 @@ for(const [mode,[total,senior]] of Object.entries(expected)) {
 
 const worker=js.match(/\/assets\/cityWorker-[\w-]+\.js/)?.[0]
 assert.ok(worker,'천안시 보행망 워커 누락')
-await (await read(HOST+worker,/javascript/)).body.cancel()
+// 새 자료만 존재하는 이전 화면을 성공으로 오인하지 않도록 공개 워커도 확인한다.
+const workerBody=await (await read(HOST+worker,/javascript/)).text()
+assert.ok(workerBody.includes('terrain.json') && workerBody.includes('compound'))
 const city=await decodeCity(await data(cityBase+'city.json'))
 assert.ok(catalog.rows.every(r=>city.areas[r.code]?.name===r.name))
 const activity=validateActivity(city,await data(activityBase+'activity.json'))
@@ -185,6 +190,26 @@ assert.equal(robust.rows.find(r=>r.id==='work').nsga.served,300034)
 assert.ok(robust.robust.maxWorstRate<robust.nsga.maxWorstRate)
 assert.equal(activity.forecast.series.length,4)
 console.log('관외 이동량 검증',activity.forecast.validation.weeks,'주 · 5개 수요 교차 확인',robust.robust.minServed,'명')
+const terrain=decodeDisaster(await data(disasterBase+'terrain.json'))
+assert.equal(terrain.buildings.reduce((a,n)=>a+n,0),146278)
+for(const kind of Object.keys(risks)) {
+  const event={...exampleEvent,kind,secondary:'',compare:false}
+  const {events,overlay}=makeDisasters(terrain,city,event,600)
+  assert.equal(overlay.layers[0].kind,kind)
+  assert.ok(events[0].field.exposed(event,0))
+}
+for(const event of [exampleEvent,{...exampleEvent,secondary:'',outdoor:true}]) {
+  const run=studyDisaster(terrain,city,{...presets,event})
+  const [before,total,linked]=event.outdoor?[241005,252666,68]:[269145,280806,128]
+  assert.deepEqual([run.before.served,run.disaster.linked,run.robust.rows.length],[before,linked,4])
+  const plan=run.plans.find(p=>p.id==='robust')
+  const frame=cityFrame(tripsFor(run,plan,'',false),600,true)
+  assert.equal(plan.served,total)
+  assert.equal(frame.total,total)
+  assert.equal(run.robust.rows[0].robust.served,total)
+  assert.ok(run.blocked>run.initialBlocked)
+  console.log(run.disaster.title,event.outdoor?'옥외 도달성 상한':'강건 배치',before,'→',total,'명')
+}
 const standard=computeCity(city)
 const incident=computeCity(city,{fire:{...standard.plans[0].pins[0],radius:250}})
 assert.ok(incident.blocked>0)

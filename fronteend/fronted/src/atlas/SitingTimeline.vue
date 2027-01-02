@@ -19,7 +19,8 @@ const clock=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0
     </button>
     <div class="progress-box">
       <div>
-        <b v-if="p.hazard">{{p.detoursOnly?'우회 · ':p.current?p.current.name+' · ':''}}{{hazardNames[p.hazard.kind]}} {{Math.round(p.hazard.radius)}}m · {{clock(p.seconds)}}</b>
+        <b v-if="p.disaster">{{p.detoursOnly?'우회':p.current?.name||'전체'}} · {{clock(p.seconds)}}</b>
+        <b v-else-if="p.hazard">{{p.detoursOnly?'우회 · ':p.current?p.current.name+' · ':''}}{{hazardNames[p.hazard.kind]}} {{Math.round(p.hazard.radius)}}m · {{clock(p.seconds)}}</b>
         <b v-else>{{p.buildingId || (p.focus ? '후보 '+p.focus.letter : p.end && p.current ? p.current.name : '전체')}} · {{clock(p.seconds)}}</b>
         <span aria-live="off">{{p.seniorsOnly?'65세 이상':p.weighted?'예상 도착':'도착'}} {{num(p.playback.previous)}} → <strong>{{num(p.playback.current)}}</strong>{{p.weighted?'명':'개'}}</span>
       </div>

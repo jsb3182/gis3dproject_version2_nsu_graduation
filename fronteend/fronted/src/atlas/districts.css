@@ -39,6 +39,13 @@
 .thematic-key .breaks span:not(:last-child){flex:1;padding-right:1px;min-width:33px}
 .thematic-key .breaks i{display:block;width:100%;margin-bottom:2px}
 .thematic-key.activity-key{pointer-events:none;width:max-content}
+.thematic-key.disaster-key{pointer-events:none;width:max-content;gap:4px;font-size:11px}
+.disaster-key>div{flex-wrap:wrap;row-gap:4px}
+.disaster-key i{border-radius:2px;height:11px;width:14px}
+.disaster-key span{font-weight:650}
+@container map-area (max-width:635px){
+  .thematic-key.disaster-key.raised{bottom:143px;left:10px}
+}
 .thematic-key.activity-key .breaks{display:grid;grid-auto-flow:column;grid-auto-columns:max-content;gap:8px}
 .thematic-key.activity-key .breaks span{width:auto;padding:0;text-align:center;min-width:36px;margin:0;white-space:nowrap}
 @container map-area (max-width:420px){

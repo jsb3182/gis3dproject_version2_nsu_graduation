@@ -37,7 +37,7 @@ defineExpose({activate})
 
 <template>
   <details ref="form" class="scenario">
-    <summary><component :is="kinds[current?.kind || 'fire']" :size="17"/>재난 확산과 우회
+    <summary><component :is="kinds[current?.kind || 'fire']" :size="17"/>원형 반경과 우회
       <span>{{current?hazardNames[current.kind]+' 적용 중':'화재 · 침수 · 혼잡'}}</span><ChevronDown :size="15"/>
     </summary>
     <fieldset :disabled="busy">

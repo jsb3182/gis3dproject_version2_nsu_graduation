@@ -3,7 +3,10 @@ import {computeCity} from './cityEngine.js'
 import {analyzeCityAI,aiValidation} from './cityAI.js'
 import {loadActivity,activityScenarios,activitySummary} from './cityActivity.js'
 
-let graph,ai,study
+import {loadDisaster} from './disasterData.js'
+import {studyDisaster} from './disasterStudy.js'
+
+let graph,ai,study,terrain
 self.onmessage=async ({data})=>{
   try {
     graph??=await loadCity()
@@ -16,7 +19,7 @@ self.onmessage=async ({data})=>{
       }
     }
     // 보조 자료에 장애가 있어도 기본 보행망 계산을 유지한다.
-    const settings={activity:'home',percent:5,weight:'count',connected:false,robust:false,...data}
+    const settings={activity:'home',percent:5,weight:'count',connected:false,robust:false,event:null,...data}
     if(!study) {
       try { study=await loadActivity(graph) }
       catch {
@@ -26,7 +29,9 @@ self.onmessage=async ({data})=>{
     const scenarios=study ? activityScenarios(graph,study,settings) : null
     const current=scenarios?.find(s=>s.id===settings.activity)
     const active=current ? {...graph,cells:current.cells,areas:current.areas} : graph
-    const result=computeCity(active,settings,ai,settings.robust ? scenarios : null)
+    const result=settings.event
+      ? studyDisaster(terrain??=await loadDisaster(),active,settings,ai)
+      : computeCity(active,settings,ai,settings.robust ? scenarios : null)
     if(current) result.activity=activitySummary(graph,study,current)
     self.postMessage({result})
   } catch(error) {

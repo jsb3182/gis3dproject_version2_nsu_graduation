@@ -6,6 +6,7 @@ import CityActivity from './CityActivity.vue'
 import CityForecast from './CityForecast.vue'
 import CityEvidence from './CityEvidence.vue'
 import CityScenario from './CityScenario.vue'
+import CityDisaster from './CityDisaster.vue'
 import {aiLabels} from './cityResearch.js'
 import {num} from './locations.js'
 
@@ -15,6 +16,7 @@ const params=reactive({})
 const form=ref(null)
 const panel=ref(null)
 const scenario=ref(null)
+const disaster=ref(null)
 const busy=computed(()=>props.c.status==='loading')
 const localArea=computed(()=>props.c.plan?.areas.find(row=>row.code===props.c.selected))
 const chosen=computed(()=>props.c.result?.sites.find(s=>s.id===params.closedId))
@@ -27,7 +29,13 @@ watch(()=>props.c.result,r=>{
   if(panel.value) panel.value.scrollTop=0
 },{immediate:true})
 function apply(zone={}){
-  props.c.run({...params,closed:chosen.value?.name||'',...zone})
+  const next={...params,closed:chosen.value?.name||'',...zone}
+  if(Object.hasOwn(zone,'fire')||zone.robust) next.event=null
+  if(!!next.event?.outdoor!==!!props.c.result.settings.event?.outdoor) {
+    next.closedId=''
+    next.closed=''
+  }
+  props.c.run(next)
 }
 function choose(mode,kind='fire'){
   props.c.placingKind=kind
@@ -40,7 +48,8 @@ function locate(point) {
   const field=props.c.choosing
   if(!field) return
   props.c.choosing=''
-  if(field==='fire') scenario.value.activate(point)
+  if(field==='event') disaster.value.activate({lon:point.lon,lat:point.lat})
+  else if(field==='fire') scenario.value.activate(point)
   else apply({manual:point})
 }
 defineExpose({locate})
@@ -64,12 +73,15 @@ function setPlan(id) {
     <div v-if="busy" role="status" class="city-working">보행 경로와 배치 대안을 계산하고 있습니다.</div>
     <template v-if="c.result">
       <p v-if="c.preview" class="route-note">재생 중 · 기존 경로는 청록색, 새 경로는 보라색입니다. 주황색 점은 65세 이상, 점선은 도로 연결 추정 구간입니다.</p>
+      <CityDisaster ref="disaster" :c="c" :busy="busy" @apply="apply" @plan="setPlan" @locate="choose('event')"
+        @zoom="emit('zoom',$event)" @play="emit('play',$event)"/>
       <template v-if="c.result.activity">
         <CityActivity :c="c" :busy="busy" @apply="apply" @plan="setPlan" @pick="emit('pick',$event)" @play="emit('play',false)"/>
         <CityForecast :forecast="c.result.activity.forecast"/>
       </template>
       <p v-else role="alert">건물·이동량 집계를 불러오지 못해 상주 기준만 표시합니다. <button class="quiet" @click="c.load()">다시 시도</button></p>
-      <CityEvidence :c="c" @plan="setPlan" @pick="emit('pick',$event)"/>
+      <p v-if="c.result.settings.event?.outdoor">AI 취약지역 분석은 기존 130개 시설로 학습해 옥외대피장소 비교에서는 제외합니다.</p>
+      <CityEvidence v-else :c="c" @plan="setPlan" @pick="emit('pick',$event)"/>
       <CityScenario ref="scenario" :c="c" :busy="busy" @apply="apply" @locate="choose('fire',$event)"
         @zoom="emit('zoom',$event)" @play="emit('play',$event)"/>
       <details ref="form" class="parameters">

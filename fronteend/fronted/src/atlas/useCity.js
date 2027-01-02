@@ -48,9 +48,9 @@ export function useCity(atlas) {
     compute().then(data=>{
       result.value=data
       const heat=['population','change','remaining'].includes(metric.value)
-      metric.value=data.activity && options.activity && (options.activity!=='home'||heat) ?
+      metric.value=!data.disaster && data.activity && options.activity && (options.activity!=='home'||heat) ?
         (heat && !(metric.value==='change'&&options.activity==='home') ? metric.value : 'population') : 'all'
-      planId.value=data.settings.manual?'manual':data.robust&&planId.value==='robust'?'robust':
+      planId.value=data.settings.manual?'manual':data.robust&&(data.disaster||planId.value==='robust')?'robust':
         (data.ai && options.minutes && planId.value==='ai'?'ai':'nsga')
       after.value=true
       status.value='ready'
@@ -79,6 +79,8 @@ export function useCity(atlas) {
       return researchLayer(rows.value,result.value.ai,metric.value)
     return cityLayer(rows.value,plan.value,aiLabels[metric.value]?'all':metric.value,after.value)
   })
+  const riskSecond=computed(()=>!preview.value ? end.value : running.value ? Math.floor(seconds.value/10)*10 : seconds.value)
+  const disaster=computed(()=>result.value?.disaster ? {...result.value.disaster.overlay,seconds:riskSecond.value} : null)
   const hazard=computed(()=>{
     const settings=result.value?.settings
     if(settings?.bottleneck) return {...settings.bottleneck,kind:'congestion',maxRadius:settings.bottleneck.radius}
@@ -92,7 +94,9 @@ export function useCity(atlas) {
       id:'city-'+i,letter:String.fromCharCode(65+i),virtual:true,
       shift:plan.value.pins.reduce((offset,q)=>q.id!==p.id && distance(q,p)<1800 ?
         offset+(Math.sign(p.lon-q.lon)||Math.sign(p.lat-q.lat)) : offset,0)})) : []
-    return atlas.pinsVisible ? pins.concat(atlas.shelters.filter(s=>s.region==='34011'||s.region==='34012')) : pins
+    const existing=result.value?.settings.event?.outdoor ? result.value.sites.map(({id,name,lon,lat})=>({id,name,lon,lat}))
+      : atlas.shelters.filter(s=>s.region==='34011'||s.region==='34012')
+    return atlas.pinsVisible ? pins.concat(existing) : pins
   })
   const trips=computed(()=>preview.value && plan.value ?
     tripsFor(result.value,plan.value,selected.value,senior.value,detoursOnly.value) : [])
@@ -122,7 +126,7 @@ export function useCity(atlas) {
     cleanup(()=>clearInterval(timer))
   })
   onUnmounted(()=>worker?.terminate())
-  return proxyRefs({status,result,hazard,placingKind,detoursOnly,error,planId,metric,selected,after,choosing,plan,layer,sites,rows,
+  return proxyRefs({status,result,hazard,disaster,placingKind,detoursOnly,error,planId,metric,selected,after,choosing,plan,layer,sites,rows,
     frame,current,scope:'천안시',seconds,preview,running,seniorsOnly:senior,weighted:true,population:{timed:true},tracks,playback,end,stop,toggle,play,run,
     load:()=>run(result.value?.settings)})
 }
