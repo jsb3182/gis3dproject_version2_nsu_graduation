@@ -2,7 +2,7 @@ import {cityRouter, gap, speeds, crowding} from './cityRouter.js'
 import {optimizeCity} from './cityOptimize.js'
 import {validateHazard} from './cityHazard.js'
 import {riskShare} from './cityResearch.js'
-import {validateDemands,robustEvaluation} from './cityRobust.js'
+import {validateDemands,validateDisasters,robustEvaluation} from './cityRobust.js'
 
 export const presets={minutes:10,count:3,capacity:3887,priority:0,seed:42,land:'review',delay:15,crowd:0,closed:'',fire:null,bottleneck:null,manual:null}
 const byTime=(a,b)=>a.time-b.time || a.key-b.key || a.site-b.site
@@ -33,16 +33,20 @@ export function allocate(trips,need,stock,record) {
   }
 }
 
-export function computeCity(data,options={},ai=null,scenarios=null) {
+export function computeCity(data,options={},ai=null,scenarios=null,disasters=null) {
   const settings={...presets,...options}
   validate(settings)
   if(scenarios!==null) validateDemands(data,scenarios)
+  if(disasters!==null) validateDisasters(disasters,settings,scenarios)
   const {areas,cells,sites}=data
   const limit=settings.minutes*60
-  const router=cityRouter(data,settings)
-  const actualByNode=new Map(), candidates=new Map()
+  const hazard=disasters?.[0]
+  const disaster=hazard ? {id:hazard.id,title:hazard.title,excludedIds:[],excludedCandidates:0,
+    exposed:0,initialExposed:0,isolated:0} : null
+  const router=cityRouter(data,settings,hazard?.field)
+  const candidates=new Map()
   const closedById=settings.closedId!=null && settings.closedId!==''
-  const blocks=!!(settings.fire||settings.closed||closedById)
+  const blocks=!!(settings.fire||settings.closed||closedById||hazard?.field)
   const beforeTrips=[], existing=[], reason=[]
   const siteIds=new Map()
   const points=new Map()
@@ -53,13 +57,31 @@ export function computeCity(data,options={},ai=null,scenarios=null) {
     if(site.node<0) continue
     if(!siteIds.has(site.node)) siteIds.set(site.node,[])
     siteIds.get(site.node).push(id)
-    if(!router.blockedAccess(site) && (closedById ? site.id!==settings.closedId : site.name!==settings.closed))
-      actualByNode.set(id,site)
   }
+  // 기존 시설은 시나리오마다 독립적으로 폐쇄한다. clear 비교에는 원래 접근 비용을 쓴다.
+  function openSites(route,excludedIds) {
+    const open=new Map()
+    for(const [i,site] of sites.entries()) {
+      if(route.blockedAccess(site) || (closedById ? site.id===settings.closedId : site.name===settings.closed)) {
+        excludedIds?.push(site.id)
+        continue
+      }
+      if(site.node<0) continue
+      const factor=route.accessFactor(route.coords[site.node],site)
+      open.set(-i-1,factor===1 ? site : {...site,access:site.access*factor})
+    }
+    return open
+  }
+  const actualByNode=openSites(router,disaster?.excludedIds)
   for(const p of data.candidates) {
     if(settings.land==='priority' && p.land.status!=='priority') continue
     if(settings.land==='review' && p.land.status==='exclude') continue
     if(settings.fire && router.unsafeDestination(p)) continue
+    // 신규 후보는 모든 비교 조건에서 마감까지 사용 가능한 동일 지점으로 고정한다.
+    if(disasters?.some(({field})=>field && (field.unsafe(p,limit)||field.excluded?.(p)))) {
+      disaster.excludedCandidates++
+      continue
+    }
     candidates.set(p.id,[])
     points.set(p.id,p)
   }
@@ -79,15 +101,15 @@ export function computeCity(data,options={},ai=null,scenarios=null) {
     if(reachable.size) table.set(index,reachable)
     return reached
   }
-  function routes(cell,key,links,goals) {
+  function routes(cell,key,links,goals,route=router,open=actualByNode) {
     let linked=false
     const group=key%2
-    for(const node of router.search(cell,group)) {
-      if(goals.has(node)) goals.get(node).push({site:node,key,time:router.dist[node]})
+    for(const node of route.search(cell,group)) {
+      if(goals.has(node)) goals.get(node).push({site:node,key,time:route.dist[node]})
       for(const id of siteIds.get(node)||[]) {
-        const site=actualByNode.get(id)
+        const site=open.get(id)
         if(!site) continue
-        const time=router.dist[node]+finishCost(site,cell,group,false)
+        const time=route.dist[node]+finishCost(site,cell,group,false)
         if(time<=limit) {
           linked=true
           links.push({site:id,key,time})
@@ -100,6 +122,11 @@ export function computeCity(data,options={},ai=null,scenarios=null) {
   for(const [i,cell] of cells.entries()) {
     people+=cell.people
     older+=cell.older
+    if(hazard?.field) {
+      const f=hazard.field
+      if(f.exposed ? f.exposed(cell,0) : f.unsafe(cell,0)) disaster.initialExposed+=cell.people
+      if(f.exposed ? f.exposed(cell,limit) : f.unsafe(cell,limit)) disaster.exposed+=cell.people
+    }
     let flat
     for(let group=0;group<=1;group++) {
       const key=i*2+group
@@ -109,8 +136,10 @@ export function computeCity(data,options={},ai=null,scenarios=null) {
       const linked=routes(cell,key,existing,candidates)
       if(!active) continue
       if(linked) reason[key]='capacity'
-      else if(blocks && possible(cell,group,'clear',key,clearGoals)) reason[key]='hazard'
-      else {
+      else if(blocks && possible(cell,group,'clear',key,clearGoals)) {
+        reason[key]='hazard'
+        if(disaster) disaster.isolated+=active
+      } else {
         flat??=possible(cell,group,'flat',i,flatGoals)
         reason[key]=flat ? 'slow' : 'time'
       }
@@ -118,7 +147,7 @@ export function computeCity(data,options={},ai=null,scenarios=null) {
   }
   // 출발점별 혼잡 배율이 같으면 탐색 결과를 공유한다. 인구가 달라진 각 조건에서
   // 기존 시설 배정과 잔여 수요는 독립적으로 다시 계산한다.
-  function prepare(scenario,record=false) {
+  function prepare(scenario,record=false,alternate=null) {
     const {id,cells:other,areas:districts}=scenario
     const remaining=new Int32Array(cells.length*2)
     let links=existing, goals=candidates
@@ -128,7 +157,19 @@ export function computeCity(data,options={},ai=null,scenarios=null) {
       remaining[2*i+1]=demand(cell,1)
       if(settings.crowd && crowding(cell,settings)!==crowding(cells[i],settings)) changed.add(i)
     }
-    if(changed.size) {
+    let open=actualByNode
+    if(alternate) {
+      // 그래프는 한 번만 생성한다. 시나리오마다 다시 탐색한 도착 시간과 배정 잔량을
+      // 고정하고 유전 탐색 중에는 후보 조합별 정원만 다시 계산한다.
+      const route=router.withField(alternate.field)
+      open=openSites(route)
+      goals=new Map([...candidates.keys()].map(u=>[u,[]]))
+      links=[]
+      for(let key=0;key<remaining.length;key++) {
+        if(remaining[key]) routes(other[key>>1],key,links,goals,route,open)
+      }
+      links.sort(byTime)
+    } else if(changed.size) {
       const reuse=t=>!changed.has(t.key>>1)
       links=existing.filter(reuse)
       goals=new Map([...candidates].map(([u,rows])=>[u,rows.filter(reuse)]))
@@ -138,7 +179,7 @@ export function computeCity(data,options={},ai=null,scenarios=null) {
       links.sort(byTime)
     }
     const before={served:0,older:0,areas:{}}
-    allocate(links,remaining,new Map([...actualByNode].map(([key,s])=>[key,s.capacity])),(t,n)=>{
+    allocate(links,remaining,new Map([...open].map(([key,s])=>[key,s.capacity])),(t,n)=>{
       before.served+=n
       before.older+=(t.key%2)*n
       const code=cells[t.key>>1].code
@@ -205,9 +246,13 @@ export function computeCity(data,options={},ai=null,scenarios=null) {
       return {...p,name:areas[p.code].name,assigned:settings.capacity-stock.get(id)}
     })
     return {gain,served:before.served+gain,older:before.older+senior,equity,saved,median,coverage,
+      ...(disaster ? {isolated:Object.values(rows).reduce((n,row)=>n+row.reasons.hazard,0)} : {}),
       pins,areas:Object.values(rows),flows,...(ai ? {vulnerable} : {})}
   }
-  const robust=scenarios && robustEvaluation(scenarios.map(s=>prepare(s)),additional,people)
+  const conditions=disasters?.length>1 ? disasters.map((event,i)=>({
+    ...(i===0 ? active : prepare(data,false,event)),id:event.id,title:event.title,
+  })) : scenarios?.map(s=>prepare(s))
+  const robust=conditions && robustEvaluation(conditions,additional,people)
   const comparisons=optimizeCity({candidates:pool,count:settings.count,priority:settings.priority,seed:settings.seed,
     evaluate,withAI:!!ai,robust:robust?.evaluate})
   if(settings.manual) {
@@ -233,7 +278,7 @@ export function computeCity(data,options={},ai=null,scenarios=null) {
   for(const [key,goals] of paths) {
     const cell=cells[key>>1]
     const clear=new Map()
-    if(settings.fire || settings.bottleneck) {
+    if(settings.fire || settings.bottleneck || hazard?.field) {
       router.search(cell,key%2,'clear')
       for(const id of goals.keys()) {
         const node=id<0 ? points.get(id).node : id
@@ -247,7 +292,9 @@ export function computeCity(data,options={},ai=null,scenarios=null) {
       const {points:road,times,nodes}=router.path(node)
       const normal=clear.get(id)
       const detour=normal && (normal.nodes.length!==nodes.length || nodes.some((n,i)=>n!==normal.nodes[i]))
-      const extra=normal ? Math.max(0,router.dist[node]-normal.time) : 0
+      // 재난 가산이 시설 진입로에도 적용되므로 두 경로 모두 실제 도착 시각으로 비교한다.
+      const finish=id<0 ? finishCost(end,cell,key%2,false) : 0
+      const extra=normal ? Math.max(0,trips[0].time-(normal.time+finish)) : 0
       const coords=[[cell.lon,cell.lat],...road,[end.lon,end.lat]]
       const index=tracks.push({coords,times:[0,...times,trips[0].time],code:cell.code,site:id,
         ...(normal ? {detour,extra:extra>1e-5?extra:0} : {})})-1
@@ -255,6 +302,6 @@ export function computeCity(data,options={},ai=null,scenarios=null) {
     }
   }
   return {settings,people,older,before,beforeTrips,plans,alternatives,tracks,osm:data.osm,registration:data.registration,
-    ...(robust ? {robust:robust.compare(plans)} : {}),
+    ...(disaster ? {disaster} : {}),...(robust||disaster ? {robust:robust?.compare(plans)??null} : {}),
     counts:data.counts,audit:data.audit,sites,ai,initialBlocked:router.initialBlocked,bottleneckLinks:router.bottleneckLinks,blocked:router.blocked,eligible:pool.length}
 }

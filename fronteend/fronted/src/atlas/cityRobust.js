@@ -33,6 +33,26 @@ export function validateDemands(data,scenarios) {
   if(!active) invalid()
 }
 
+// 출발 수요를 고정한 재난 비교만 허용한다. 수요 이동과 재난 변화를 합쳐
+// 어느 조건의 효과인지 구분할 수 없는 표를 만들지 않는다.
+export function validateDisasters(disasters,settings,scenarios) {
+  if(!Array.isArray(disasters)||!disasters.length||scenarios||settings.fire||settings.bottleneck)
+    throw Error('재난 강건 비교는 하나의 활동 수요와 전용 재난 조건을 사용하세요.')
+  const seen=new Set()
+  for(const row of disasters) {
+    if(!row||typeof row.id!=='string'||!row.id||seen.has(row.id)||typeof row.title!=='string'||!row.title)
+      throw Error('중복되거나 잘못된 재난 시나리오입니다.')
+    seen.add(row.id)
+    const {field}=row
+    if(field===null) continue
+    if(!field || !Array.isArray(field.bounds) || field.bounds.length!==4 || !field.bounds.every(Number.isFinite) ||
+      field.bounds[0]>field.bounds[2] || field.bounds[1]>field.bounds[3] ||
+      ['unsafe','segment','penalty'].some(k=>typeof field[k]!=='function') ||
+      ['exposed','excluded'].some(k=>field[k]!=null&&typeof field[k]!=='function'))
+      throw Error('재난 위험 범위와 도로 판정 방식을 확인하세요.')
+  }
+}
+
 // 구역 미배정률의 인구가중 제곱평균제곱근. 한 명도 배정되지 않은 작은 리가
 // 여러 곳일 때 최댓값이 항상 100%로 묶이는 문제를 피한다. 미연결 인원도 포함한다.
 function metrics(scenario,allocation,people) {
@@ -67,7 +87,8 @@ export function robustEvaluation(scenarios,additional,people) {
   function compare(plans) {
     const performance=id=>cross(plans.find(p=>p.id===id).ids)
     const nsga=performance('nsga'), robust=performance('robust')
-    const rows=scenarios.map(({id,before},i)=>({id,before:before.served,nsga:nsga[i],robust:robust[i]}))
+    const rows=scenarios.map(({id,title,before},i)=>({id,...(title ? {title} : {}),
+      before:before.served,nsga:nsga[i],robust:robust[i]}))
     return {rows,nsga:summary(nsga),robust:summary(robust)}
   }
   return {evaluate,compare}

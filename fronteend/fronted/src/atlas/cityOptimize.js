@@ -263,7 +263,7 @@ export function optimizeCity({candidates,count,evaluate,seed=42,priority=0,withA
     const scoring=id==='robust' ? evaluator(robust,priority,false,true) : evaluator(evaluate,priority,id==='ai')
     const context={pool,...spacingRules,...scoring,draw:randomSource(seed),
       axes:id==='ai' ? [...AXES,'vulnerable'] : AXES,
-      // 같은 후보 풀의 기본 배치를 강건 탐색의 초기 집단에도 넣고 다섯 조건에서 재평가한다.
+      // 같은 후보 풀의 기본 배치를 강건 탐색의 초기 집단에도 넣고 모든 조건에서 재평가한다.
       count:witness.length,witness:id==='robust' ? baseline : witness}
     let ids=[]
     if(witness.length) {
