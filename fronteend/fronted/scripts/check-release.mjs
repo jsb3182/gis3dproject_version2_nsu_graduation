@@ -1,5 +1,9 @@
 // 외부 공개 상태를 확인한다. 계정, CLI 세션, dist나 전처리 원본이 필요 없다.
 import assert from 'node:assert/strict'
+import {cityBase,decodeCity} from '../src/atlas/cityData.js'
+import {intersects} from '../src/atlas/cityRouter.js'
+import {computeCity} from '../src/atlas/cityEngine.js'
+import {cityFrame,tripsFor} from '../src/atlas/cityPlayback.js'
 import {readFileSync} from 'node:fs'
 import {HOST, PROJECT} from '../src/atlas/endpoints.js'
 import {indexShelters} from '../src/atlas/locations.js'
@@ -163,4 +167,36 @@ for(const [mode,[total,senior]] of Object.entries(expected)) {
   }
   for(const pin of result.pins) assert.ok(comparisonRoutes(result,result,pin.id).some(r=>!r.hidden))
   console.log('건물 기반',mode,result.before,'→',total,'명 · 65세 이상',senior,'명')
+}
+
+const worker=js.match(/\/assets\/cityWorker-[\w-]+\.js/)?.[0]
+assert.ok(worker,'천안시 보행망 워커 누락')
+await (await read(HOST+worker,/javascript/)).body.cancel()
+const city=await decodeCity(await data(cityBase+'city.json'))
+assert.ok(catalog.rows.every(r=>city.areas[r.code]?.name===r.name))
+const standard=computeCity(city)
+const incident=computeCity(city,{fire:{...standard.plans[0].pins[0],radius:250}})
+assert.ok(incident.blocked>0)
+const ll=([lon,lat])=>({lon,lat})
+for(const {coords,times} of incident.tracks) {
+  for(let i=1;i<coords.length;i++) {
+    assert.ok(times[i]>=times[i-1])
+    assert.ok(!intersects(ll(coords[i-1]),ll(coords[i]),incident.settings.fire),'재난 반경을 통과하는 배정 경로')
+  }
+}
+assert.deepEqual([standard.before.served,standard.plans[0].served],[297414,309075])
+for(const model of [standard,incident]) {
+  assert.equal(model.plans.length,6)
+  for(const plan of model.plans) {
+    for(const row of plan.areas) {
+      const unassigned=Object.values(row.reasons).reduce((a,b)=>a+b,0)
+      assert.equal(row.served+unassigned,row.people??0)
+    }
+    for(const seniors of [false,true]) {
+      const trips=tripsFor(model,plan,'',seniors)
+      const frame=cityFrame(trips,600,true)
+      assert.deepEqual([frame.before,frame.total],seniors ? [model.before.older,plan.older] : [model.before.served,plan.served])
+    }
+  }
+  console.log('시 전체 179구역 · 6개 기법 검증',model.before.served,'→',model.plans[0].served,'명 · 차단 구간',model.blocked)
 }
