@@ -1,0 +1,187 @@
+import {cityRouter, gap, speeds, crowding} from './cityRouter.js'
+import {optimizeCity} from './cityOptimize.js'
+
+export const presets={minutes:10,count:3,capacity:3887,priority:0,land:'review',delay:15,crowd:0,closed:'',fire:null,manual:null}
+const byTime=(a,b)=>a.time-b.time || a.key-b.key || a.site-b.site
+const empty=()=>({time:0,network:0,slow:0,capacity:0,hazard:0})
+function validate(o) {
+  const range=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max
+  if(![5,10,15,20].includes(o.minutes)||!range(o.capacity,1,100000)||!range(o.count,1,10)||
+    !range(o.delay,0,120)||!range(o.crowd,0,100)||!range(o.priority,0,100)||
+    !['all','priority','review'].includes(o.land)) throw Error('대피 조건의 입력 범위를 확인하세요.')
+  for(const p of [o.fire,o.manual]) if(p && !(Number.isFinite(p.lon)&&Number.isFinite(p.lat)))
+    throw Error('지도에서 위치를 지정하세요.')
+  if(o.fire && !range(o.fire.radius,20,1000)) throw Error('차단 반경은 20~1,000m로 지정하세요.')
+}
+
+// 도착 시간순으로 각 시설의 공통 정원을 차감한다. 잔여 수요는 다른 시설에도 계속 배정한다.
+export function allocate(trips,need,stock,record) {
+  for(const trip of trips) {
+    const n=Math.min(need[trip.key],stock.get(trip.site))
+    if(n>0) {
+      need[trip.key]-=n
+      stock.set(trip.site,stock.get(trip.site)-n)
+      record(trip,n)
+    }
+  }
+}
+
+export function computeCity(data,options={}) {
+  const settings={...presets,...options}
+  validate(settings)
+  const {areas,cells,sites}=data
+  const limit=settings.minutes*60
+  const router=cityRouter(data,settings)
+  const actualByNode=new Map(), candidates=new Map()
+  const closedById=settings.closedId!=null && settings.closedId!==''
+  const blocks=!!(settings.fire||settings.closed||closedById)
+  const beforeTrips=[], existing=[], reason=[], remaining=new Int32Array(cells.length*2)
+  const siteIds=new Map()
+  const points=new Map()
+  let people=0, older=0
+  for(const [i,site] of sites.entries()) {
+    const id=-i-1
+    points.set(id,site)
+    if(site.node<0) continue
+    if(!siteIds.has(site.node)) siteIds.set(site.node,[])
+    siteIds.get(site.node).push(id)
+    if(!router.blockedAccess(site) && (closedById ? site.id!==settings.closedId : site.name!==settings.closed))
+      actualByNode.set(id,site)
+  }
+  for(const p of data.candidates) {
+    if(settings.land==='priority' && p.land.status!=='priority') continue
+    if(settings.land==='review' && p.land.status==='exclude') continue
+    if(settings.fire && gap(p,settings.fire)<=settings.fire.radius) continue
+    candidates.set(p.id,[])
+    points.set(p.id,p)
+  }
+  function finishCost(site,cell,group,flat) {
+    return flat ? gap(site,router.coords[site.node])/speeds[0] : site.access*crowding(cell,settings)/speeds[group]
+  }
+  const clearGoals=new Map(), flatGoals=new Map()
+  function possible(cell,group,mode,index,table) {
+    let reached=false
+    const reachable=new Set()
+    for(const u of router.search(cell,group,mode)) {
+      if(candidates.has(u)) reachable.add(u)
+      for(const id of siteIds.get(u)||[]) {
+        if(router.dist[u]+finishCost(points.get(id),cell,group,mode==='flat')<=limit) reached=true
+      }
+    }
+    if(reachable.size) table.set(index,reachable)
+    return reached
+  }
+  for(const [i,cell] of cells.entries()) {
+    people+=cell.people
+    older+=cell.older
+    let flat
+    for(let group=0;group<=1;group++) {
+      const key=i*2+group
+      remaining[key]=group ? cell.older : cell.people-cell.older
+      if(!remaining[key]) continue
+      if(cell.node<0) { reason[key]='network'; continue }
+      let linked=false
+      for(const node of router.search(cell,group)) {
+        if(candidates.has(node)) candidates.get(node).push({site:node,key,time:router.dist[node]})
+        for(const id of siteIds.get(node)||[]) {
+          const site=actualByNode.get(id)
+          if(!site) continue
+          const time=router.dist[node]+finishCost(site,cell,group,false)
+          if(time<=limit) {
+            linked=true
+            existing.push({site:id,key,time})
+          }
+        }
+      }
+      if(linked) reason[key]='capacity'
+      else if(blocks && possible(cell,group,'clear',key,clearGoals)) reason[key]='hazard'
+      else {
+        flat??=possible(cell,group,'flat',i,flatGoals)
+        reason[key]=flat ? 'slow' : 'time'
+      }
+    }
+  }
+  const before={served:0,older:0,areas:{}}
+  allocate(existing.sort(byTime),remaining,new Map([...actualByNode].map(([id,s])=>[id,s.capacity])),(t,n)=>{
+    before.served+=n
+    before.older+=(t.key%2)*n
+    const code=cells[t.key>>1].code
+    before.areas[code]=(before.areas[code]||0)+n
+    beforeTrips.push({...t,n})
+  })
+  const pool=[]
+  for(const [k,trips] of candidates) {
+    if(trips.some(t=>remaining[t.key]>0)) pool.push(points.get(k))
+  }
+  // 후보 단독·조합 평가에서는 경로 도형을 복제하지 않는다.
+  function evaluate(ids,full=false) {
+    const need=remaining.slice(), gains={}, flows=[], available=new Set()
+    let gain=0, senior=0, saved=0, coverage=0, median=(people-before.served)*limit*2
+    const trips=ids.flatMap(id=>candidates.get(id)).sort(byTime)
+    for(const {key,time} of trips) {
+      if(!available.has(key)) {
+        available.add(key)
+        coverage+=remaining[key]
+        median-=(limit*2-time)*remaining[key]
+      }
+    }
+    const stock=new Map(ids.map(id=>[id,settings.capacity]))
+    allocate(trips,need,stock,(t,n)=>{
+      const code=cells[t.key>>1].code
+      gain+=n
+      senior+=n*(t.key%2)
+      gains[code]=(gains[code]||0)+n
+      saved+=n*(limit-t.time)
+      if(full) flows.push({...t,n})
+    })
+    const equity=Object.keys(gains).filter(code=>gains[code]*10>=areas[code].people).length
+    if(!full) return {gain,older:senior,equity,saved,median,coverage}
+    const rows=Object.fromEntries(Object.entries(areas).map(([code,r])=>[code,{...r,code,
+      before:before.areas[code]||0,served:(before.areas[code]||0)+(gains[code]||0),servedOlder:0,reasons:empty()}]))
+    for(const t of [...beforeTrips,...flows]) if(t.key%2) rows[cells[t.key>>1].code].servedOlder+=t.n
+    for(let key=0;key<need.length;key++) if(need[key]) {
+      let keyReason=reason[key]
+      if(available.has(key)) keyReason='capacity'
+      else if(keyReason==='slow'||keyReason==='time') {
+        if(ids.some(id=>clearGoals.get(key)?.has(id))) keyReason='hazard'
+        else if(ids.some(id=>flatGoals.get(key>>1)?.has(id))) keyReason='slow'
+      }
+      rows[cells[key>>1].code].reasons[keyReason]+=need[key]
+    }
+    const pins=ids.map(id=>{
+      const p=points.get(id)
+      return {...p,name:areas[p.code].name,assigned:settings.capacity-stock.get(id)}
+    })
+    return {gain,served:before.served+gain,older:before.older+senior,equity,saved,median,coverage,
+      pins,areas:Object.values(rows),flows}
+  }
+  const comparisons=optimizeCity({candidates:pool,count:settings.count,priority:settings.priority,seed:settings.seed??42,evaluate})
+  if(settings.manual) {
+    const ordered=[...candidates.keys()].map(id=>points.get(id)).sort((a,b)=>gap(a,settings.manual)-gap(b,settings.manual))
+    if(!ordered.length||gap(ordered[0],settings.manual)>400) throw Error('선택한 위치 400m 안에 조건에 맞는 교차점이 없습니다. 위치나 토지 조건을 바꿔 주세요.')
+    comparisons.push({id:'manual',ids:[ordered[0].id],tests:1,pool:ordered.length,ms:0,prepTests:0,prepMs:0})
+  }
+  const plans=comparisons.map(plan=>({...plan,...evaluate(plan.ids,true)}))
+  // 각 출발점에서 실제 배정된 모든 대안의 최단경로를 한 번에 복원한다.
+  const paths=new Map()
+  for(const trip of [beforeTrips,...plans.map(p=>p.flows)].flat()) {
+    if(!paths.has(trip.key)) paths.set(trip.key,new Map())
+    const group=paths.get(trip.key)
+    if(!group.has(trip.site)) group.set(trip.site,[])
+    group.get(trip.site).push(trip)
+  }
+  const tracks=[]
+  for(const [key,goals] of paths) {
+    const cell=cells[key>>1]
+    router.search(cell,key%2)
+    for(const [id,trips] of goals) {
+      const end=points.get(id)
+      const {points:road,times}=router.path(id<0 ? end.node : id)
+      const coords=[[cell.lon,cell.lat],...road,[end.lon,end.lat]]
+      const index=tracks.push({coords,times:[0,...times,trips[0].time],code:cell.code,site:id})-1
+      for(const t of trips) t.path=index
+    }
+  }
+  return {settings,people,older,before,beforeTrips,plans,tracks,osm:data.osm,registration:data.registration,
+    counts:data.counts,audit:data.audit,sites,blocked:router.blocked,eligible:pool.length}
+}
