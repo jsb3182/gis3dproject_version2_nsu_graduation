@@ -12,7 +12,7 @@ from ..cheonan import project, inverse
 from . import extent
 
 
-def registration(path, areas):
+def registration(path, areas, *, city=False):
     results = {}
     months = set()
     with path.open(encoding='cp949', newline='') as stream:
@@ -24,10 +24,10 @@ def registration(path, areas):
         for row in reader:
             key = row['법정동코드']
             if key not in areas:
-                if key.startswith(('44131', '44133')) and row['리명'].strip():
-                    raise ValueError('천안시 법정리 경계 갱신 필요')
+                if key.startswith(('44131', '44133')) and (city or row['리명'].strip()):
+                    raise ValueError('천안시 법정구역 경계 갱신 필요')
                 continue
-            if key in results or areas[key]['name'] != row['읍면동명']+' '+row['리명']:
+            if key in results or areas[key]['name'] != (row['읍면동명']+' '+row['리명']).strip():
                 raise ValueError(f'중복 또는 명칭 불일치 {key}')
             total = int(row['계'])
             if (total != int(row['남자'])+int(row['여자']) or total != sum(int(row[k]) for k in age)
@@ -54,15 +54,17 @@ def apportion(total, weights):
     return result
 
 
-def spatial_index(grid):
+def spatial_index(grid, *, city=False):
     areas, squares = {}, {}
     if (grid['size'], grid['crs']) != (500, 'EPSG:5179'):
         raise ValueError('천안시 500m 격자만 지원')
     for zone, region in grid['regions'].items():
         for row in region['rows']:
             code = row['code']
-            if len(code) != 10:
+            if len(code) != 10 and not (city and len(code) == 8 and row['name'].endswith('동')):
                 continue
+            if code in areas:
+                raise ValueError('법정구역 중복')
             geom = sh.geometry.shape({'type': 'MultiPolygon', 'coordinates': row['polygons']})
             geom = sh.transform(sh.make_valid(geom), project, interleaved=False)
             sh.prepare(geom)
@@ -77,7 +79,7 @@ def spatial_index(grid):
     return areas, squares
 
 
-def points(tif, areas, squares):
+def raster_samples(tif):
     import rasterio
     from rasterio.windows import from_bounds
 
@@ -91,8 +93,12 @@ def points(tif, areas, squares):
             raise ValueError('인구 래스터 검증 실패')
         yy, xx = np.nonzero(~np.ma.getmaskarray(image))
         xs, ys = project(*(src.window_transform(window) * (xx+.5, yy+.5)))
+    return xs, ys, image.data[yy, xx]
+
+
+def points(tif, areas, squares):
     groups = defaultdict(list)
-    for x, y, weight in zip(xs, ys, image.data[yy, xx]):
+    for x, y, weight in zip(*raster_samples(tif)):
         key = int(x//500), int(y//500)
         if key in squares and sh.contains_xy(areas[squares[key][0]]['geometry'], x, y):
             groups[key].append((float(x), float(y), float(weight)))
