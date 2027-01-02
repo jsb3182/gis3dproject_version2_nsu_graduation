@@ -30,14 +30,14 @@ function duration(seconds) {
     </div>
     <p v-if="rows.length>1">대표안 {{rows.length}}개 중 한 줄을 선택하면 후보지와 대피 경로가 함께 바뀝니다.</p>
     <p v-else>이번 탐색에서 조건을 만족한 비지배 해는 한 가지입니다.</p>
-    <div class="line legend" aria-hidden="true">
+    <div class="line frontier-columns" aria-hidden="true">
       <span>배치</span><span>추가 배정</span><span>65세 이상</span><span>개선</span><span>평균 보행</span>
     </div>
     <button v-for="r in rows" :key="r.id" type="button" class="line"
       :aria-pressed="r.id===plan.id" @click="emit('plan',r.id)"
       :aria-label="'NSGA-II '+r.label+', 추가 배정 '+num(r.gain)+'명, 이 중 65세 이상 '+num(r.senior)+'명, 개선 '+r.equity+'개 구역, 평균 보행 '+duration(r.seconds)">
       <b>{{r.label}}</b>
-      <span class="bar">{{num(r.gain)}}<i :style="{width:100*r.gain/ceiling+'%'}"/></span>
+      <span class="frontier-gain">{{num(r.gain)}}<i :style="{width:100*r.gain/ceiling+'%'}"/></span>
       <span>{{num(r.senior)}}</span>
       <span>{{r.equity}}곳</span>
       <span>{{duration(r.seconds)}}</span>
@@ -57,16 +57,16 @@ function duration(seconds) {
 .heading,.line{display:grid;align-items:center;gap:4px}
 .heading{grid-template-columns:1fr auto}
 .heading h2{font-size:15px;margin:0}
-.heading span,p,.legend{color:var(--muted);font-size:12px}
+.heading span,p,.frontier-columns{color:var(--muted);font-size:12px}
 p{margin:6px 0 10px}
 .line{grid-template-columns:1fr 1.22fr 1.25fr .85fr 1.5fr;width:100%;padding:6px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
 .line>:first-child{text-align:left}
-.legend{background:var(--wash)}
+.frontier-columns{background:var(--wash)}
 button.line{min-height:44px;font-size:13px}
 .line[aria-pressed=true]{background:#edf4ff;color:var(--blue);box-shadow:inset 3px 0 var(--blue);font-weight:700}
-.bar{position:relative}
-.bar i{position:absolute;height:3px;top:100%;right:0;background:#7d98bb}
-[aria-pressed=true] .bar i{background:var(--blue)}
+.frontier-gain{position:relative}
+.frontier-gain i{position:absolute;height:3px;top:100%;right:0;background:#7d98bb}
+[aria-pressed=true] .frontier-gain i{background:var(--blue)}
 .change{font-weight:600;color:#006760;margin:8px 0 0}
 summary{color:var(--blue);font-weight:600;line-height:24px;padding:10px 0;cursor:pointer}
 summary:focus-visible,button:focus-visible{outline:3px solid #638fff;outline-offset:-3px}
