@@ -1,4 +1,5 @@
 // 웹 지도의 현재 결과만 읽는다. 원본 위치 파일이나 개인별 이동 내역을 포함하지 않는다.
+import {addedWalkSeconds,findPlan,optionLabel,representativePlans} from './cityPlans.js'
 const methods=new Map([
   ['nsga','NSGA-II'],['ga','유전 알고리즘'],['greedy','탐욕법'],['random','무작위'],
   ['median','P-Median 근사'],['mclp','MCLP 근사'],['manual','직접 지정']
@@ -20,12 +21,12 @@ const number=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:2})
 const fmt=(v,unit='')=>available(v)?number.format(v)+unit:'—'
 const coord=x=>available(x)?x.toFixed(6):'—'
 const point=p=>p?coord(p.lon)+', '+coord(p.lat):'없음'
-const method=p=>methods.get(p.id)??'기타'
+const method=p=>methods.get(p.id)??(/^pareto-\d+$/.test(p.id)?'NSGA-II '+optionLabel(p):'기타')
 const escape=v=>String(v??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
   .replaceAll('"','&quot;').replaceAll("'",'&#39;')
 
 function selection(result,id) {
-  const selected=result?.plans?.find(p=>p.id===id)
+  const selected=findPlan(result,id)
   if(!selected) throw Error('내보낼 배치안을 선택하세요.')
   return selected
 }
@@ -44,7 +45,7 @@ export function cityCSV(result,id) {
     '설치 전 배정(명)','설치 후 배정(명)','증가(명)','설치 후 배정률(%)','설치 후 65세 이상 배정(명)','미배정(명)',
     ...causes.map(([,title])=>title+'(명)'),'배치안','제한시간(분)','실제 추가 수','신규 정원(명/곳)',
     '고령 가중치(%)','신호 대기(초)','혼잡 가중치(%)','토지 필터','폐쇄 시설','화재 경도','화재 위도','반경(m)',
-    '지정 경도','지정 위도','보행망 기준일','주거용 주건축물 수','대장·건물 일대일 연결 수']
+    '지정 경도','지정 위도','보행망 기준일','주거용 주건축물 수','대장·건물 일대일 연결 수','난수 시드','선정 노드 번호']
   const rows=(plan.areas??[]).map(a=>{
     const code=String(a.code??'')
     const observed=available(a.people)
@@ -54,7 +55,7 @@ export function cityCSV(result,id) {
       ...causes.map(([k])=>observed?value(a.reasons?.[k]):null),method(plan),value(s.minutes),plan.pins?.length,
       value(s.capacity),value(s.priority),value(s.delay),value(s.crowd),landRules.get(s.land),s.closed,
       value(s.fire?.lon),value(s.fire?.lat),value(s.fire?.radius),value(s.manual?.lon),value(s.manual?.lat),
-      result.osm,value(a.ledger?.housing),value(a.matched)]
+      result.osm,value(a.ledger?.housing),value(a.matched),value(s.seed),plan.ids?.join(' / ')]
   })
   return '\uFEFF'+[head,...rows].map(row=>row.map(quote).join(',')).join('\r\n')+'\r\n'
 }
@@ -75,7 +76,7 @@ function conditions(s) {
     ['제한시간',fmt(s.minutes,'분')],['희망 추가 수',fmt(s.count,'곳')],['신규 정원',fmt(s.capacity,'명/곳')],
     ['고령 가중치',fmt(s.priority,'%')],['신호 대기',fmt(s.delay,'초')],['혼잡 가중치',fmt(s.crowd,'%')],
     ['토지 필터',landRules.get(s.land)],['폐쇄 시설',s.closed||'없음'],['직접 지정',point(s.manual)],
-    ['재난 지점',s.fire?point(s.fire)+' · 반경 '+fmt(s.fire.radius,'m'):'없음']
+    ['재난 지점',s.fire?point(s.fire)+' · 반경 '+fmt(s.fire.radius,'m'):'없음'],['난수 시드',value(s.seed)]
   ]
   return '<dl>'+items.map(([k,v])=>`<div><dt>${escape(k)}</dt><dd>${escape(v)}</dd></div>`).join('')+'</dl>'
 }
@@ -84,6 +85,17 @@ function comparison(result,plan) {
   return table(['배치안','시설 수','전체 배정','65세 이상','전체 증가','후보 수','평가 수','탐색(ms)'],
     result.plans.map(p=>[(p.id===plan.id?'선택 · ':'')+method(p),fmt(p.pins?.length),fmt(p.served),fmt(p.older),
       fmt(value(p.gain)??delta(p.served,result.before?.served)),fmt(p.pool),fmt(p.tests),fmt(p.ms)]))
+}
+
+function frontierTable(result,plan) {
+  const rows=representativePlans(result)
+  if(!rows.length) return ''
+  const labels=['대표안','추가 배정','추가 고령층','개선 구역','평균 보행(초)','잔여시간 합(인·분)']
+  const cells=rows.map(p=>[(p.id===plan.id?'선택 · ':'')+method(p),fmt(p.gain),fmt(p.older-result.before.older),
+    fmt(p.equity),fmt(addedWalkSeconds(p,result.settings.minutes)),fmt(p.saved/60)])
+  return '<section><h2>NSGA-II 대안 비교</h2>'+table(labels,cells)+
+    '<small>이번 탐색의 비지배 해 '+fmt(rows[0].frontier.total,'개')+' 중 대표안 '+rows.length+'개입니다. '+
+    '개선 구역은 설치 후 배정률이 10%p 이상 오른 곳입니다. 평균 보행시간과 제한시간까지 남은 시간의 합은 추가 배정 인원 기준입니다.</small></section>'
 }
 
 function candidates(pins,areas) {
@@ -162,6 +174,7 @@ ${summary(result,plan)}
 <section><h2>시뮬레이션 조건</h2>${conditions(s)}</section>
 <section><h2>배치 방법별 비교</h2>${comparison(result,plan)}
 <small>공통 후보 선별은 ${fmt(prep?.prepTests,'회')} 평가에 ${fmt(prep?.prepMs,'ms')}가 걸렸습니다. 표에는 각 방법의 개별 탐색 시간을 표시합니다. 실행 환경에 따라 시간이 달라지며 최적해를 보장하지 않습니다.</small></section>
+${frontierTable(result,plan)}
 <section><h2>선택한 배치안의 후보지</h2>${candidates(plan.pins,areas)}
 <small>좌표는 WGS84 경도·위도입니다. 인근 국공유지는 후보 교차점 반경 100m 이내의 대·학교용지·주차장 중 가장 가까운 국공유 필지까지의 거리입니다. 미확인에는 자료가 없는 곳도 포함됩니다. 학교 거리는 운영 중인 국공립 초·중·고등학교 좌표까지의 직선거리입니다.</small>
 <p>주거·상업·계획관리지역 중 인근 국공유지가 확인된 곳을 우선 검토하고, 농림·자연환경보전·보전관리·보전녹지지역을 연구상 제외 대상으로 분류했습니다. 실제 후보점의 소유권, 출입구, 용도지역 경계와 설치 가능 여부는 별도 확인이 필요합니다.</p></section>

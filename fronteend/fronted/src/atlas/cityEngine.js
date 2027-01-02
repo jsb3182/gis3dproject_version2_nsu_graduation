@@ -1,11 +1,12 @@
 import {cityRouter, gap, speeds, crowding} from './cityRouter.js'
 import {optimizeCity} from './cityOptimize.js'
 
-export const presets={minutes:10,count:3,capacity:3887,priority:0,land:'review',delay:15,crowd:0,closed:'',fire:null,manual:null}
+export const presets={minutes:10,count:3,capacity:3887,priority:0,seed:42,land:'review',delay:15,crowd:0,closed:'',fire:null,manual:null}
 const byTime=(a,b)=>a.time-b.time || a.key-b.key || a.site-b.site
 const empty=()=>({time:0,network:0,slow:0,capacity:0,hazard:0})
 function validate(o) {
   const range=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max
+  if(!range(o.seed,0,4294967295)) throw Error('난수 시드는 0~4,294,967,295 사이 정수로 지정하세요.')
   if(![5,10,15,20].includes(o.minutes)||!range(o.capacity,1,100000)||!range(o.count,1,10)||
     !range(o.delay,0,120)||!range(o.crowd,0,100)||!range(o.priority,0,100)||
     !['all','priority','review'].includes(o.land)) throw Error('대피 조건의 입력 범위를 확인하세요.')
@@ -155,16 +156,21 @@ export function computeCity(data,options={}) {
     return {gain,served:before.served+gain,older:before.older+senior,equity,saved,median,coverage,
       pins,areas:Object.values(rows),flows}
   }
-  const comparisons=optimizeCity({candidates:pool,count:settings.count,priority:settings.priority,seed:settings.seed??42,evaluate})
+  const comparisons=optimizeCity({candidates:pool,count:settings.count,priority:settings.priority,seed:settings.seed,evaluate})
   if(settings.manual) {
     const ordered=[...candidates.keys()].map(id=>points.get(id)).sort((a,b)=>gap(a,settings.manual)-gap(b,settings.manual))
     if(!ordered.length||gap(ordered[0],settings.manual)>400) throw Error('선택한 위치 400m 안에 조건에 맞는 교차점이 없습니다. 위치나 토지 조건을 바꿔 주세요.')
     comparisons.push({id:'manual',ids:[ordered[0].id],tests:1,pool:ordered.length,ms:0,prepTests:0,prepMs:0})
   }
   const plans=comparisons.map(plan=>({...plan,...evaluate(plan.ids,true)}))
+  // 동일한 탐색에서 얻은 대안은 기법별 실험 횟수에 더하지 않는다.
+  const front=plans.find(p=>p.id==='nsga').frontier
+  const alternatives=front.options.slice(1).map(({ids},i)=>({
+    id:'pareto-'+(i+1),ids,...evaluate(ids,true),
+  }))
   // 각 출발점에서 실제 배정된 모든 대안의 최단경로를 한 번에 복원한다.
   const paths=new Map()
-  for(const trip of [beforeTrips,...plans.map(p=>p.flows)].flat()) {
+  for(const trip of [beforeTrips,...[...plans,...alternatives].map(p=>p.flows)].flat()) {
     if(!paths.has(trip.key)) paths.set(trip.key,new Map())
     const group=paths.get(trip.key)
     if(!group.has(trip.site)) group.set(trip.site,[])
@@ -182,6 +188,6 @@ export function computeCity(data,options={}) {
       for(const t of trips) t.path=index
     }
   }
-  return {settings,people,older,before,beforeTrips,plans,tracks,osm:data.osm,registration:data.registration,
+  return {settings,people,older,before,beforeTrips,plans,alternatives,tracks,osm:data.osm,registration:data.registration,
     counts:data.counts,audit:data.audit,sites,blocked:router.blocked,eligible:pool.length}
 }

@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {cityRouter,crowding,intersects} from '../src/atlas/cityRouter.js'
 import {computeCity,presets} from '../src/atlas/cityEngine.js'
+import {findPlan,addedWalkSeconds,representativePlans} from '../src/atlas/cityPlans.js'
+import {cityFrame,tripsFor} from '../src/atlas/cityPlayback.js'
+import {cityCSV,cityReportHTML} from '../src/atlas/cityReport.js'
 
 // 좌표 단위는 백만분의 일 도, 링크의 순방향·역방향 비용 단위는 cm.
 const xy=(x,y=0)=>({lon:127+x/1e6,lat:36+y/1e6})
@@ -134,4 +137,40 @@ test('수동 후보와 자동 대안은 같은 정원과 토지 조건을 쓰고
   invariant(restricted)
   assert.throws(()=>computeCity(data,{...options,manual:xy(30000)}),/400m/)
   assert.throws(()=>computeCity(data,{...options,fire:{...xy(1000),radius:25}}),/400m/)
+})
+
+test('기본안과 고령층 대안을 구분하고 지도 재생과 보고서에도 선택한 배정·좌표·시드를 사용한다',()=>{
+  const data={...fixture(),sites:[],cells:[cell(0,0,12,1),cell(4,10000,9,6,'리')]}
+  data.areas.동.older=1
+  data.areas.리.people=9
+  data.candidates=[{id:1,...xy(1000),code:'동',land:{status:'review'}},
+    {id:4,...xy(10000),code:'리',land:{status:'priority'}}]
+  const r=computeCity(data,{count:1,seed:0})
+  assert.equal(r.plans.length,6)
+  const [base,other]=representativePlans(r)
+  assert.deepEqual(base.ids,[1])
+  assert.deepEqual(other.ids,[4])
+  assert.equal(findPlan(r,'pareto-1'),other)
+  assert.equal(other.older,6)
+  assert.equal(other.areas.find(a=>a.code==='리').served,9)
+  near(addedWalkSeconds(base,10),base.flows.reduce((s,t)=>s+t.n*t.time,0)/base.gain)
+  assert.equal(addedWalkSeconds({gain:0,saved:0},10),null)
+  for(const p of [base,other]) {
+    assert.equal(cityFrame(tripsFor(r,p,'',true),600,true).total,p.older)
+    assert.equal(cityFrame(tripsFor(r,p,'',false),600,true).total,p.served)
+    for(const flow of p.flows) assert.equal(r.tracks[flow.path].site,p.ids[0])
+  }
+  const report=cityReportHTML(r,other.id)
+  assert.match(report,/선택 · NSGA-II 대안 1/)
+  assert.match(report,/127\.010000/)
+  assert.match(report,/난수 시드<\/dt><dd>0/)
+  assert.match(cityCSV(r,other.id),/"NSGA-II 대안 1".*"0","4"/)
+  assert.throws(()=>cityCSV(r,'pareto-7'),/선택/)
+})
+
+test('빈 후보는 대안을 만들지 않으며 잘못된 난수 시드를 32비트로 임의 변환하지 않는다',()=>{
+  const r=computeCity(fixture(),{seed:4294967295})
+  assert.deepEqual(representativePlans(r),[])
+  assert.equal(findPlan(r,'nsga'),r.plans[0])
+  for(const seed of [-1,1.2,4294967296,'']) assert.throws(()=>computeCity(fixture(),{seed}),/시드/)
 })

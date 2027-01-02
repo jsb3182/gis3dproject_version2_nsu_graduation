@@ -3,6 +3,8 @@ import {computed,ref} from 'vue'
 import {ChevronDown,ChevronRight,Download,FileText} from '@lucide/vue'
 import {num,km} from './locations.js'
 import {downloadCityReport,downloadCityCSV} from './cityReport.js'
+import {findPlan,optionLabel} from './cityPlans.js'
+import CityFrontier from './CityFrontier.vue'
 
 const props=defineProps({
   result:{type:Object,required:true},selectedId:String,code:String,metric:{type:String,default:'all'},
@@ -11,7 +13,8 @@ const emit=defineEmits(['plan','pick','zoom','metric'])
 const methods={nsga:'NSGA-II',ga:'단일 GA',greedy:'탐욕법',random:'무작위',median:'P-Median',mclp:'MCLP',manual:'직접 지정'}
 const status={priority:'우선 검토',review:'확인 필요',exclude:'연구상 제외'}
 const causes={network:'보행망 미연결',time:'시간 초과',slow:'경사·보행 지연',capacity:'정원 부족',hazard:'재난 차단'}
-const selected=computed(()=>props.result.plans.find(p=>p.id===props.selectedId) ?? props.result.plans[0])
+const selected=computed(()=>findPlan(props.result,props.selectedId) ?? props.result.plans[0])
+const title=computed(()=>methods[selected.value.id] ?? 'NSGA-II '+optionLabel(selected.value))
 const benchmark=computed(()=>props.result.plans.find(p=>p.id!=='manual'))
 const districts=computed(()=>{
   const groups=new Map()
@@ -47,12 +50,14 @@ async function download(save) {
 <template>
   <div v-if="selected" class="city-results">
     <section aria-label="천안시 배정 추정" aria-live="polite">
-      <h2>시 전체 · {{methods[selected.id]}} · {{result.settings.minutes}}분 내 배정</h2>
+      <h2>시 전체 · {{title}} · {{result.settings.minutes}}분 내 배정</h2>
       <div class="total"><strong>{{num(selected.served)}}명</strong><b>{{delta(selected.gain)}}명</b></div>
       <div class="pair"><span>설치 전</span><b>{{num(result.before.served)}}명</b></div>
       <div class="pair"><span>65세 이상 배정</span><b>{{num(result.before.older)}} → {{num(selected.older)}}명</b></div>
       <p>등록인구 {{num(result.people)}}명 중 65세 이상 {{num(result.older)}}명</p>
     </section>
+
+    <CityFrontier :result="result" :plan="selected" @plan="emit('plan',$event)"/>
 
     <section aria-label="배치안 비교">
       <h2>배치안 비교</h2>
@@ -66,7 +71,7 @@ async function download(save) {
       <details v-if="benchmark">
         <summary>탐색 방법과 평가 횟수</summary>
         <p>대상 {{num(result.eligible)}}곳에서 공통 후보 {{num(benchmark.pool)}}곳을 고르며 {{num(benchmark.prepTests)}}회 평가했습니다.
-          준비 시간 {{millis(benchmark.prepMs)}}ms는 각 방법의 계산 시간에서 제외했습니다.</p>
+          준비 시간 {{millis(benchmark.prepMs)}}ms와 파레토 대안 추출은 각 방법의 계산 시간에서 제외했습니다. 난수 시드는 {{result.settings.seed}}입니다.</p>
         <div v-for="p in result.plans.filter(p=>p.id!=='manual')" :key="p.id" class="pair">
           <span>{{methods[p.id]}}</span><b>{{num(p.tests)}}회</b>
         </div>

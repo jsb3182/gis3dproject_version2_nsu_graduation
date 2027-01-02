@@ -2,6 +2,7 @@ import {computed,ref,proxyRefs,shallowRef,onUnmounted,watch} from 'vue'
 import {distance} from './locations.js'
 import {readHourly} from './useHourly.js'
 import {cityFrame,cityLayer,tripsFor} from './cityPlayback.js'
+import {findPlan} from './cityPlans.js'
 
 export function useCity(atlas) {
   const rows=shallowRef([])
@@ -49,7 +50,7 @@ export function useCity(atlas) {
       status.value=before?'ready':'error'
     })
   }
-  const plan=computed(()=>result.value?.plans.find(p=>p.id===planId.value))
+  const plan=computed(()=>findPlan(result.value,planId.value))
   const current=computed(()=>rows.value.find(r=>r.code===selected.value))
   const frame=computed(()=>current.value ? [current.value] : rows.value)
   const layer=computed(()=>plan.value ? cityLayer(rows.value,plan.value,metric.value,after.value) : null)

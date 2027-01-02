@@ -73,7 +73,10 @@ function setPlan(id) {
             </select></label>
             <label>시설당 정원(명)<input v-model.number="params.capacity" type="number" min="1" max="100000"/></label>
             <label>신호 대기(초)<input v-model.number="params.delay" type="number" min="0" max="120"/></label>
+            <label>난수 시드<input v-model.number="params.seed" type="number" min="0" max="4294967295" step="1"/></label>
+            <button class="quiet" type="button" @click="params.seed=42">기본 시드 42</button>
           </div>
+          <p>같은 조건과 시드로 후보지를 재현합니다. 시드를 바꾸면 유전 알고리즘과 무작위 배치의 결과가 달라질 수 있습니다.</p>
           <label>고령층 우선 가중치 {{params.priority}}%<input type="range" min="0" max="100" step="5" v-model.number="params.priority"/></label>
           <label>혼잡 시 이동시간 최대 가산 {{params.crowd}}%<input type="range" min="0" max="100" step="5" v-model.number="params.crowd"/></label>
           <p>출발 격자 조각의 추정 인구에 비례해 시간을 늘립니다. 1,000명에서 최대 가산율을 적용합니다.</p>
