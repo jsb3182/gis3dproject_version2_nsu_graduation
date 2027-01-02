@@ -1,14 +1,15 @@
 #requires -Version 7.0
 # 기존 공개 자료를 덮어쓰지 않고 새 버전의 집계 1건만 추가한다.
 [CmdletBinding()]
-param([switch]$Publish)
+param([switch]$Publish, [switch]$Disaster)
 $ErrorActionPreference = 'Stop'
 $ref = 'ftmeorpmpdjklymzvnha'
 $env:SUPABASE_TELEMETRY_DISABLED = '1'
 $env:CI = 'true'
+$scriptFile = if ($Disaster) { 'scripts/publish-disaster.mjs' } else { 'scripts/publish-activity.mjs' }
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
-  node scripts/publish-activity.mjs check
+  node $scriptFile check
   if ($LASTEXITCODE) { throw '집계본 확인 실패' }
   if (!$Publish) { return }
   $target = @(npx.cmd --yes supabase@3.8.0 projects list -o json | ConvertFrom-Json |
@@ -21,7 +22,7 @@ try {
     $secret = @($keys | Where-Object { $_.name -ceq 'service_role' -and $_.api_key -cmatch '^eyJ' } | Select-Object -ExpandProperty api_key)
   }
   if ($secret.Count -ne 1) { throw 'Storage 권한을 확인하세요.' }
-  $secret[0] | node scripts/publish-activity.mjs publish
+  $secret[0] | node $scriptFile publish
   if ($LASTEXITCODE) { throw '공개 집계본 확인 실패' }
 } finally {
   $keys = $secret = $null
